@@ -1,5 +1,6 @@
 import concurrent.futures as futures
 import json
+import os
 from typing import Dict, Iterable, List, Set
 
 from config import DOWNLOAD_CONFIG, USER_CONFIG
@@ -35,12 +36,14 @@ class Collector():
         n_thread = DOWNLOAD_CONFIG["N_THREAD"]
         with futures.ThreadPoolExecutor(n_thread) as executor:
             with tqdm(total=len(self.id_group), desc="collecting tags") as pbar:
+                illust_ids = list(self.id_group)
                 urls = [f"https://www.pixiv.net/artworks/{illust_id}"
-                        for illust_id in self.id_group]
+                        for illust_id in illust_ids]
                 additional_headers = {
-                    "Referer": "https://www.pixiv.net/bookmark.php?type=user"}
+                    "Referer": "https://www.pixiv.net/bookmark.php?type=user",
+                    "COOKIE": USER_CONFIG["COOKIE"]}
                 for illust_id, tags in zip(
-                        self.id_group, executor.map(collect, zip(
+                        illust_ids, executor.map(collect, zip(
                             urls, [selectTag] * len(urls),
                             [additional_headers] * len(urls)))):
                     if tags is not None:
@@ -48,6 +51,7 @@ class Collector():
                     pbar.update()
 
         file_path = DOWNLOAD_CONFIG["STORE_PATH"] + "tags.json"
+        os.makedirs(DOWNLOAD_CONFIG["STORE_PATH"], exist_ok=True)
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(json.dumps(self.tags, indent=4, ensure_ascii=False))
 
@@ -66,18 +70,24 @@ class Collector():
         n_thread = DOWNLOAD_CONFIG["N_THREAD"]
         with futures.ThreadPoolExecutor(n_thread) as executor:
             with tqdm(total=len(self.id_group), desc="collecting urls") as pbar:
+                illust_ids = list(self.id_group)
                 urls = [f"https://www.pixiv.net/ajax/illust/{illust_id}/pages?lang=zh"
-                        for illust_id in self.id_group]
+                        for illust_id in illust_ids]
                 additional_headers = [
                     {
                         "Referer": f"https://www.pixiv.net/artworks/{illust_id}",
                         "x-user-id": USER_CONFIG["USER_ID"]
                     }
-                    for illust_id in self.id_group]
-                for urls in executor.map(collect, zip(
-                        urls, [selectPage] * len(urls), additional_headers)):
-                    if urls is not None:
-                        self.downloader.add(urls)
+                    for illust_id in illust_ids]
+                for illust_id, image_urls in zip(illust_ids, executor.map(collect, zip(
+                        urls, [selectPage] * len(urls), additional_headers))):
+                    if image_urls is not None:
+                        if DOWNLOAD_CONFIG["WITH_TAG"]:
+                            tags = self.tags.get(illust_id, [])
+                            self.downloader.add((image_url, tags)
+                                                for image_url in image_urls)
+                        else:
+                            self.downloader.add(image_urls)
                     pbar.update()
 
         printInfo("===== collector complete =====")

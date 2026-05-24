@@ -15,7 +15,7 @@ def collect(args: Tuple[str, Callable, Optional[Dict]]) \
         args: url, selector, additional_headers
     """
     url, selector, additional_headers = args
-    headers = NETWORK_CONFIG["HEADER"]
+    headers = NETWORK_CONFIG["HEADER"].copy()
     if additional_headers is not None:
         headers.update(additional_headers)
 

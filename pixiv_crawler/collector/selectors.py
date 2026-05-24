@@ -15,16 +15,25 @@ def selectTag(response: Response) -> List[str]:
     Returns:
         List[str]: tags
     """
-    result = re.search("artworks/(\d+)", response.url)
+    result = re.search(r"artworks/(\d+)", response.url)
     printError(result is None, "bad response in selectTag")
     illust_id = result.group(1)
     content = json.loads(
         PyQuery(response.text).find(
             "#meta-preload-data").attr("content"))
-    return [
-        tag["translation"]["en"] if "translation" in tag else tag["tag"]
-        for tag in content["illust"][illust_id]["tags"]["tags"]
-    ]
+    tags: List[str] = []
+    for tag in content["illust"][illust_id]["tags"]["tags"]:
+        tag_name = tag["tag"]
+        if tag_name not in tags:
+            tags.append(tag_name)
+
+        translation = tag.get("translation") or {}
+        for translated_tag in translation.values():
+            if not translated_tag or translated_tag in tags:
+                continue
+            tags.append(translated_tag)
+
+    return tags
 
 
 def selectPage(response: Response) -> Set[str]:
