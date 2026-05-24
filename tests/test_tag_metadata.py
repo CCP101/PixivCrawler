@@ -57,7 +57,7 @@ class TagMetadataTest(unittest.TestCase):
 
         self.assertEqual(selectTag(response), ["猫", "cat", "オリジナル"])
 
-    def test_collector_uses_ajax_tag_endpoint_and_pairs_tags_with_images(self):
+    def test_collector_uses_ajax_tag_endpoint_and_keeps_tags_in_json(self):
         original_store_path = DOWNLOAD_CONFIG["STORE_PATH"]
         original_with_tag = DOWNLOAD_CONFIG["WITH_TAG"]
         image_url = (
@@ -106,9 +106,7 @@ class TagMetadataTest(unittest.TestCase):
                 self.assertEqual(
                     tag_headers[0]["Referer"],
                     "https://www.pixiv.net/artworks/12345")
-                self.assertIn(
-                    (image_url, ("猫", "cat")),
-                    downloader.url_group)
+                self.assertIn(image_url, downloader.url_group)
                 with open(os.path.join(tmp_dir, "tags.json"),
                           encoding="utf-8") as f:
                     self.assertEqual(json.load(f), {"12345": ["猫", "cat"]})
@@ -116,46 +114,34 @@ class TagMetadataTest(unittest.TestCase):
             DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
             DOWNLOAD_CONFIG["WITH_TAG"] = original_with_tag
 
-    def test_downloader_accepts_urls_with_tags(self):
+    def test_downloader_accepts_urls(self):
         downloader = Downloader(capacity=1)
         downloader.add([
             "https://i.pximg.net/img-original/img/2022/05/11/00/00/12/1_p0.jpg",
-            (
-                "https://i.pximg.net/img-original/img/2022/05/11/00/00/12/2_p0.jpg",
-                ["猫", "cat"],
-            ),
+            "https://i.pximg.net/img-original/img/2022/05/11/00/00/12/2_p0.jpg",
         ])
 
         self.assertIn(
-            (
-                "https://i.pximg.net/img-original/img/2022/05/11/00/00/12/2_p0.jpg",
-                ("猫", "cat"),
-            ),
+            "https://i.pximg.net/img-original/img/2022/05/11/00/00/12/2_p0.jpg",
             downloader.url_group,
         )
 
-    def test_existing_image_gets_sidecar_tags_without_redownload(self):
+    def test_existing_image_does_not_create_sidecar_tags(self):
         original_store_path = DOWNLOAD_CONFIG["STORE_PATH"]
-        original_with_tag = DOWNLOAD_CONFIG["WITH_TAG"]
         try:
             with tempfile.TemporaryDirectory() as tmp_dir:
                 DOWNLOAD_CONFIG["STORE_PATH"] = tmp_dir + os.sep
-                DOWNLOAD_CONFIG["WITH_TAG"] = True
                 image_name = "98259515_p0.jpg"
                 image_path = os.path.join(tmp_dir, image_name)
                 with open(image_path, "wb") as f:
                     f.write(b"existing")
 
-                size = downloadImage((
+                size = downloadImage(
                     "https://i.pximg.net/img-original/img/2022/05/11/00/00/12/"
-                    + image_name,
-                    ["猫", "cat"],
-                ))
+                    + image_name)
 
                 self.assertEqual(size, 0)
-                with open(os.path.join(tmp_dir, "98259515_p0.tags.txt"),
-                          encoding="utf-8") as f:
-                    self.assertEqual(f.read(), "猫\ncat\n")
+                self.assertFalse(
+                    os.path.exists(os.path.join(tmp_dir, "98259515_p0.tags.txt")))
         finally:
             DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
-            DOWNLOAD_CONFIG["WITH_TAG"] = original_with_tag

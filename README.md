@@ -125,7 +125,7 @@ graph LR;
 
   - `STORE_PATH`: 图片保存位置
   - `N_TIMES`: 下载失败后的重复请求次数
-  - `WITH_TAG`: 是否需要抓取标签；开启后会生成总索引`tags.json`，并在每张图片旁边生成同名`.tags.txt`
+  - `WITH_TAG`: 是否需要抓取标签；开启后会在图片目录生成总索引`tags.json`
   - `FAIL_DELAY`: 下载失败后延时（秒）
   - `N_THREAD`: 并行下载的线程数量（根据CPU核数调整） :warning:
   - `THREAD_DELAY`: 每个线程启动的延时（秒）
@@ -185,6 +185,16 @@ graph LR;
 
 `python main.py`
 
-### 5. 注意事项 :warning:
+### 5. 按TAG筛选图片
+
+下载完成后，可以用`tags.json`快速复制某个TAG对应的图片：
+
+```bash
+python pixiv_crawler/filter_by_tag.py 猫 --source-dir images --output-dir selected/cat
+```
+
+默认使用`<source-dir>/tags.json`，精确匹配TAG，不区分大小写。需要模糊匹配时加`--partial`，只预览不复制时加`--dry-run`。
+
+### 6. 注意事项 :warning:
 
 - `COOKIE`过期时间较长，一般几天内可重复使用

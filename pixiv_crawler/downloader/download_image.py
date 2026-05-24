@@ -1,38 +1,13 @@
 import os
 import re
 import time
-from typing import Iterable, List, Optional, Tuple, Union
 
 import requests
 from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, OUTPUT_CONFIG
 from utils import printError, printInfo, printWarn, writeFailLog
 
 
-DownloadItem = Union[str, Tuple[str, Iterable[str]]]
-
-
-def _parseDownloadItem(item: DownloadItem) -> Tuple[str, Optional[List[str]]]:
-    if isinstance(item, str):
-        return item, None
-
-    url, tags = item
-    return url, list(tags)
-
-
-def _writeTags(image_path: str, tags: Optional[List[str]]) -> None:
-    if not DOWNLOAD_CONFIG["WITH_TAG"] or not tags:
-        return
-
-    tag_path = os.path.splitext(image_path)[0] + ".tags.txt"
-    tag_dir = os.path.dirname(tag_path)
-    if tag_dir:
-        os.makedirs(tag_dir, exist_ok=True)
-    with open(tag_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(tags))
-        f.write("\n")
-
-
-def downloadImage(item: DownloadItem) -> float:
+def downloadImage(url: str) -> float:
     """[summary]
     download image
 
@@ -42,7 +17,6 @@ def downloadImage(item: DownloadItem) -> float:
         img-original/img/2022/05/11/00/00/12/98259515_p0.jpg"
     """
 
-    url, tags = _parseDownloadItem(item)
     image_name = url[url.rfind("/") + 1:]
     result = re.search(r"/(\d+)_", url)
     printError(result is None, "bad url in image downloader")
@@ -58,7 +32,6 @@ def downloadImage(item: DownloadItem) -> float:
 
     image_path = DOWNLOAD_CONFIG["STORE_PATH"] + image_name
     if os.path.exists(image_path):
-        _writeTags(image_path, tags)
         printWarn(verbose_output, f"{image_path} exists")
         return 0
 
@@ -81,7 +54,6 @@ def downloadImage(item: DownloadItem) -> float:
 
                 with open(image_path, "wb") as f:
                     f.write(response.content)
-                _writeTags(image_path, tags)
                 if verbose_output:
                     printInfo(f"{image_name} complete")
                 return image_size / (1 << 20)

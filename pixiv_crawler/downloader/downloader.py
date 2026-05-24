@@ -1,14 +1,12 @@
 
 import concurrent.futures as futures
-from typing import Iterable, Set, Tuple, Union
+from typing import Iterable, Set
 
 from config import DOWNLOAD_CONFIG
 from tqdm import tqdm
 from utils import printInfo
 
 from .download_image import downloadImage
-
-DownloadItem = Union[str, Tuple[str, Tuple[str, ...]]]
 
 
 class Downloader():
@@ -17,16 +15,12 @@ class Downloader():
     """
 
     def __init__(self, capacity):
-        self.url_group: Set[DownloadItem] = set()
+        self.url_group: Set[str] = set()
         self.capacity = capacity
 
-    def add(self, urls: Iterable[Union[str, Tuple[str, Iterable[str]]]]):
-        for item in urls:
-            if isinstance(item, str):
-                self.url_group.add(item)
-            else:
-                url, tags = item
-                self.url_group.add((url, tuple(tags)))
+    def add(self, urls: Iterable[str]):
+        for url in urls:
+            self.url_group.add(url)
 
     def download(self):
         flow_size = .0

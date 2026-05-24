@@ -83,15 +83,10 @@ class Collector():
                         "x-user-id": USER_CONFIG["USER_ID"]
                     }
                     for illust_id in illust_ids]
-                for illust_id, image_urls in zip(illust_ids, executor.map(collect, zip(
-                        urls, [selectPage] * len(urls), additional_headers))):
+                for image_urls in executor.map(collect, zip(
+                        urls, [selectPage] * len(urls), additional_headers)):
                     if image_urls is not None:
-                        if DOWNLOAD_CONFIG["WITH_TAG"]:
-                            tags = self.tags.get(illust_id, [])
-                            self.downloader.add((image_url, tags)
-                                                for image_url in image_urls)
-                        else:
-                            self.downloader.add(image_urls)
+                        self.downloader.add(image_urls)
                     pbar.update()
 
         printInfo("===== collector complete =====")
