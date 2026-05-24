@@ -38,6 +38,10 @@ def collect(args: Tuple[str, Callable, Optional[Dict]]) \
                     printInfo(f"{url} complete")
                 return id_group
 
+            printWarn(error_output,
+                      f"collect {url} returned status {response.status_code}")
+            time.sleep(DOWNLOAD_CONFIG["FAIL_DELAY"])
+
         except Exception as e:
             printWarn(error_output, e)
             printWarn(error_output,

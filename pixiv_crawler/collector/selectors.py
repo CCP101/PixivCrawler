@@ -1,10 +1,43 @@
 import json
 import re
-from typing import List, Set
+from typing import Dict, Iterable, List, Set
 
-from pyquery import PyQuery
 from requests.models import Response
 from utils import printError, writeFailLog
+
+
+def _appendUnique(tags: List[str], tag: str):
+    if tag and tag not in tags:
+        tags.append(tag)
+
+
+def _selectTagsFromItems(tag_items: Iterable[Dict]) -> List[str]:
+    tags: List[str] = []
+    for tag in tag_items:
+        _appendUnique(tags, tag["tag"])
+
+        translation = tag.get("translation") or {}
+        for translated_tag in translation.values():
+            _appendUnique(tags, translated_tag)
+
+    return tags
+
+
+def _selectTagsFromAjax(response: Response) -> List[str]:
+    body = response.json()["body"]
+    return _selectTagsFromItems(body["tags"]["tags"])
+
+
+def _selectTagsFromHtml(response: Response, illust_id: str) -> List[str]:
+    from pyquery import PyQuery
+
+    preload = PyQuery(response.text).find(
+        "#meta-preload-data").attr("content")
+    printError(preload is None, "bad response in selectTag")
+
+    content = json.loads(preload)
+    tag_items = content["illust"][illust_id]["tags"]["tags"]
+    return _selectTagsFromItems(tag_items)
 
 
 def selectTag(response: Response) -> List[str]:
@@ -15,25 +48,13 @@ def selectTag(response: Response) -> List[str]:
     Returns:
         List[str]: tags
     """
-    result = re.search(r"artworks/(\d+)", response.url)
+    result = re.search(r"(?:artworks|ajax/illust)/(\d+)", response.url)
     printError(result is None, "bad response in selectTag")
     illust_id = result.group(1)
-    content = json.loads(
-        PyQuery(response.text).find(
-            "#meta-preload-data").attr("content"))
-    tags: List[str] = []
-    for tag in content["illust"][illust_id]["tags"]["tags"]:
-        tag_name = tag["tag"]
-        if tag_name not in tags:
-            tags.append(tag_name)
+    if "ajax/illust" in response.url:
+        return _selectTagsFromAjax(response)
 
-        translation = tag.get("translation") or {}
-        for translated_tag in translation.values():
-            if not translated_tag or translated_tag in tags:
-                continue
-            tags.append(translated_tag)
-
-    return tags
+    return _selectTagsFromHtml(response, illust_id)
 
 
 def selectPage(response: Response) -> Set[str]:

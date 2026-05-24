@@ -37,15 +37,19 @@ class Collector():
         with futures.ThreadPoolExecutor(n_thread) as executor:
             with tqdm(total=len(self.id_group), desc="collecting tags") as pbar:
                 illust_ids = list(self.id_group)
-                urls = [f"https://www.pixiv.net/artworks/{illust_id}"
+                urls = [f"https://www.pixiv.net/ajax/illust/{illust_id}?lang=zh"
                         for illust_id in illust_ids]
-                additional_headers = {
-                    "Referer": "https://www.pixiv.net/bookmark.php?type=user",
-                    "COOKIE": USER_CONFIG["COOKIE"]}
+                additional_headers = [
+                    {
+                        "Referer": f"https://www.pixiv.net/artworks/{illust_id}",
+                        "Cookie": USER_CONFIG["COOKIE"],
+                        "x-user-id": USER_CONFIG["USER_ID"]
+                    }
+                    for illust_id in illust_ids]
                 for illust_id, tags in zip(
                         illust_ids, executor.map(collect, zip(
                             urls, [selectTag] * len(urls),
-                            [additional_headers] * len(urls)))):
+                            additional_headers))):
                     if tags is not None:
                         self.tags[illust_id] = tags
                     pbar.update()
