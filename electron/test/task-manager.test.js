@@ -129,6 +129,18 @@ test('normalizes progress output and bounds per-task logs', () => {
   assert.deepEqual(manager.getTask(id).logs, ['line2', 'line3', 'line4']);
 });
 
+test('combines stdout chunks until a logical line is complete', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask(crawlerInput());
+
+  processes[0].stdout.emit('data', Buffer.from('download'));
+  processes[0].stdout.emit('data', Buffer.from(' complete\nnext'));
+  assert.deepEqual(manager.getTask(id).logs, ['download complete']);
+
+  processes[0].emit('close', 0);
+  assert.deepEqual(manager.getTask(id).logs, ['download complete', 'next']);
+});
+
 test('removes only terminal tasks', () => {
   const { manager, processes } = createFixture();
   const id = manager.createTask(crawlerInput());

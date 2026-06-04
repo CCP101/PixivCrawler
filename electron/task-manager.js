@@ -51,12 +51,7 @@ function createTaskManager({
     onChange(snapshot());
   }
 
-  function appendLog(task, chunk, stream) {
-    const lines = String(chunk)
-      .replaceAll('\r', '\n')
-      .split('\n')
-      .map((line) => line.trimEnd())
-      .filter(Boolean);
+  function storeLines(task, lines, stream) {
     if (!lines.length) {
       return;
     }
@@ -74,6 +69,28 @@ function createTaskManager({
     notify();
   }
 
+  function appendLog(task, chunk, stream) {
+    const combined = task.outputBuffers[stream]
+      + String(chunk).replaceAll('\r', '\n');
+    const parts = combined.split('\n');
+    task.outputBuffers[stream] = parts.pop();
+    storeLines(
+      task,
+      parts.map((line) => line.trimEnd()).filter(Boolean),
+      stream,
+    );
+  }
+
+  function flushLogs(task) {
+    for (const stream of ['stdout', 'stderr']) {
+      const line = task.outputBuffers[stream].trimEnd();
+      task.outputBuffers[stream] = '';
+      if (line) {
+        storeLines(task, [line], stream);
+      }
+    }
+  }
+
   function runningCrawlerCount() {
     return [...tasks.values()].filter(
       (task) => isCrawler(task) && task.state === 'running',
@@ -84,6 +101,7 @@ function createTaskManager({
     if (TERMINAL_STATES.has(task.state)) {
       return;
     }
+    flushLogs(task);
     task.state = state;
     task.error = error || '';
     task.endedAt = now();
@@ -148,6 +166,10 @@ function createTaskManager({
       error: '',
       process: null,
       stopRequested: false,
+      outputBuffers: {
+        stdout: '',
+        stderr: '',
+      },
     };
     tasks.set(task.id, task);
     notify();

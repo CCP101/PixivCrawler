@@ -9,6 +9,16 @@ from typing import Dict, List, Union
 PathLike = Union[str, Path]
 
 
+def isProcessRunning(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
 class FileLock:
     def __init__(self, target: PathLike, timeout: float = 10.0,
                  poll_interval: float = 0.05):
@@ -29,10 +39,25 @@ class FileLock:
                 os.write(self.file_descriptor, str(os.getpid()).encode("ascii"))
                 return self
             except FileExistsError:
+                if self.removeDeadProcessLock():
+                    continue
                 if time.monotonic() >= deadline:
                     raise TimeoutError(
                         f"timed out waiting for lock: {self.lock_path}")
                 time.sleep(self.poll_interval)
+
+    def removeDeadProcessLock(self) -> bool:
+        try:
+            owner_pid = int(self.lock_path.read_text(encoding="ascii"))
+        except (FileNotFoundError, ValueError):
+            return False
+        if isProcessRunning(owner_pid):
+            return False
+        try:
+            self.lock_path.unlink()
+            return True
+        except FileNotFoundError:
+            return True
 
     def __exit__(self, exc_type, exc_value, traceback):
         if self.file_descriptor is not None:

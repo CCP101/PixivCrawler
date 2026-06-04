@@ -45,6 +45,19 @@ class AtomicFilesTest(unittest.TestCase):
             {"1": ["new"]},
         )
 
+    def test_merge_json_map_removes_lock_owned_by_dead_process(self):
+        path = self.root / "tags.json"
+        lock_path = self.root / "tags.json.lock"
+        lock_path.write_text("99999999", encoding="ascii")
+
+        mergeJsonMap(path, {"1": ["cat"]})
+
+        self.assertEqual(
+            json.loads(path.read_text(encoding="utf-8")),
+            {"1": ["cat"]},
+        )
+        self.assertFalse(lock_path.exists())
+
     def test_atomic_write_bytes_replaces_target_without_temp_files(self):
         path = self.root / "123_p0.jpg"
         path.write_bytes(b"old")
