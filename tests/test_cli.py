@@ -1,0 +1,157 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PACKAGE_DIR = os.path.join(ROOT_DIR, "pixiv_crawler")
+if PACKAGE_DIR not in sys.path:
+    sys.path.insert(0, PACKAGE_DIR)
+
+from cli import applyRuntimeConfig, buildProxyConfig, run
+from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, USER_CONFIG
+
+
+class DummyCrawler:
+    def __init__(self, result=12.5):
+        self.result = result
+        self.ran = False
+
+    def run(self):
+        self.ran = True
+        return self.result
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        self.original_user = USER_CONFIG.copy()
+        self.original_network = NETWORK_CONFIG.copy()
+        self.original_network["PROXY"] = NETWORK_CONFIG["PROXY"].copy()
+        self.original_download = DOWNLOAD_CONFIG.copy()
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        USER_CONFIG.clear()
+        USER_CONFIG.update(self.original_user)
+        NETWORK_CONFIG.clear()
+        NETWORK_CONFIG.update(self.original_network)
+        DOWNLOAD_CONFIG.clear()
+        DOWNLOAD_CONFIG.update(self.original_download)
+        self.tmp.cleanup()
+
+    def test_build_proxy_config_normalizes_proxy_for_both_protocols(self):
+        self.assertEqual(buildProxyConfig(""), {})
+        self.assertEqual(
+            buildProxyConfig("127.0.0.1:1080"),
+            {
+                "http": "http://127.0.0.1:1080",
+                "https": "http://127.0.0.1:1080",
+            },
+        )
+
+    def test_apply_runtime_config_sets_gui_values(self):
+        applyRuntimeConfig(
+            user_id="42",
+            proxy="http://127.0.0.1:1080",
+            store_path=self.tmp.name,
+            cookie="secret",
+        )
+
+        self.assertEqual(USER_CONFIG["USER_ID"], "42")
+        self.assertEqual(USER_CONFIG["COOKIE"], "secret")
+        self.assertEqual(
+            NETWORK_CONFIG["PROXY"],
+            {
+                "http": "http://127.0.0.1:1080",
+                "https": "http://127.0.0.1:1080",
+            },
+        )
+        self.assertEqual(
+            DOWNLOAD_CONFIG["STORE_PATH"],
+            os.path.join(os.path.abspath(self.tmp.name), ""),
+        )
+
+    def test_run_rejects_crawler_without_cookie(self):
+        with self.assertRaisesRegex(ValueError, "Cookie"):
+            run(
+                [
+                    "bookmark",
+                    "--user-id",
+                    "42",
+                    "--max-images",
+                    "5",
+                    "--capacity-mb",
+                    "100",
+                    "--store-path",
+                    self.tmp.name,
+                ],
+                environ={},
+            )
+
+    def test_run_dispatches_bookmark_and_artist_crawlers(self):
+        bookmark = DummyCrawler()
+        artist = DummyCrawler()
+        factories = {
+            "bookmark": mock.Mock(return_value=bookmark),
+            "artist": mock.Mock(return_value=artist),
+        }
+        common = [
+            "--user-id",
+            "42",
+            "--capacity-mb",
+            "100",
+            "--store-path",
+            self.tmp.name,
+        ]
+
+        self.assertEqual(
+            run(["bookmark", "--max-images", "5", *common],
+                environ={"PIXIV_COOKIE": "secret"}, factories=factories),
+            0,
+        )
+        self.assertEqual(
+            run(["artist", "--artist-id", "32548944", *common],
+                environ={"PIXIV_COOKIE": "secret"}, factories=factories),
+            0,
+        )
+
+        factories["bookmark"].assert_called_once_with(n_images=5, capacity=100)
+        factories["artist"].assert_called_once_with(
+            artist_id="32548944", capacity=100)
+        self.assertTrue(bookmark.ran)
+        self.assertTrue(artist.ran)
+
+    def test_run_dispatches_tag_filter(self):
+        source = Path(self.tmp.name) / "images"
+        output = Path(self.tmp.name) / "selected"
+        source.mkdir()
+
+        with mock.patch("cli.runFilter", return_value=(2, 3)) as filter_run:
+            result = run([
+                "filter-tag",
+                "cat",
+                "--source-dir",
+                str(source),
+                "--output-dir",
+                str(output),
+                "--partial",
+                "--dry-run",
+            ])
+
+        self.assertEqual(result, 0)
+        filter_run.assert_called_once_with(
+            tag="cat",
+            source_dir=source,
+            output_dir=output,
+            tags_json=source / "tags.json",
+            case_sensitive=False,
+            partial=True,
+            dry_run=True,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

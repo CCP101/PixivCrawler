@@ -65,6 +65,18 @@ def copyImages(image_paths: Iterable[Path], output_dir: Path,
     return copied
 
 
+def runFilter(tag: str, source_dir: Path, output_dir: Path, tags_json: Path,
+              case_sensitive: bool = False, partial: bool = False,
+              dry_run: bool = False):
+    tags = loadTags(tags_json)
+    illust_ids = findIllustIds(tags, tag, case_sensitive, partial)
+    image_paths = list(iterImages(source_dir, illust_ids))
+    copied = copyImages(image_paths, output_dir, dry_run)
+    print(
+        f"matched {len(illust_ids)} artworks and {copied} images for tag: {tag}")
+    return len(illust_ids), copied
+
+
 def buildParser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Copy downloaded Pixiv images matching a tag in tags.json.")
@@ -95,14 +107,9 @@ def main() -> int:
     source_dir = Path(args.source_dir)
     output_dir = Path(args.output_dir)
     tags_json = Path(args.tags_json) if args.tags_json else source_dir / "tags.json"
-
-    tags = loadTags(tags_json)
-    illust_ids = findIllustIds(
-        tags, args.tag, args.case_sensitive, args.partial)
-    image_paths = list(iterImages(source_dir, illust_ids))
-    copied = copyImages(image_paths, output_dir, args.dry_run)
-    print(
-        f"matched {len(illust_ids)} artworks and {copied} images for tag: {args.tag}")
+    runFilter(
+        args.tag, source_dir, output_dir, tags_json,
+        args.case_sensitive, args.partial, args.dry_run)
     return 0
 
 

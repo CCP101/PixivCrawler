@@ -1,0 +1,127 @@
+import argparse
+import os
+from pathlib import Path
+from typing import Dict, Mapping, Optional
+
+from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, USER_CONFIG
+from crawlers.bookmark_crawler import BookmarkCrawler
+from crawlers.users_crawler import UserCrawler
+from filter_by_tag import runFilter
+
+
+def positiveInt(value: str) -> int:
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return number
+
+
+def buildProxyConfig(proxy: str) -> Dict[str, str]:
+    proxy = proxy.strip()
+    if not proxy:
+        return {}
+    if "://" not in proxy:
+        proxy = f"http://{proxy}"
+    return {"http": proxy, "https": proxy}
+
+
+def applyRuntimeConfig(user_id: str, proxy: str, store_path: str,
+                       cookie: str) -> None:
+    USER_CONFIG["USER_ID"] = user_id
+    USER_CONFIG["COOKIE"] = cookie
+    NETWORK_CONFIG["PROXY"] = buildProxyConfig(proxy)
+    DOWNLOAD_CONFIG["STORE_PATH"] = os.path.join(
+        os.path.abspath(store_path), "")
+    os.makedirs(DOWNLOAD_CONFIG["STORE_PATH"], exist_ok=True)
+
+
+def addCrawlerArguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--user-id", required=True)
+    parser.add_argument("--proxy", default="")
+    parser.add_argument("--store-path", required=True)
+    parser.add_argument("--capacity-mb", type=positiveInt, required=True)
+
+
+def buildParser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Run Pixiv crawler tasks for the Electron GUI.")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    bookmark = subparsers.add_parser("bookmark")
+    addCrawlerArguments(bookmark)
+    bookmark.add_argument("--max-images", type=positiveInt, required=True)
+
+    artist = subparsers.add_parser("artist")
+    addCrawlerArguments(artist)
+    artist.add_argument("--artist-id", required=True)
+
+    tag_filter = subparsers.add_parser("filter-tag")
+    tag_filter.add_argument("tag")
+    tag_filter.add_argument("--source-dir", required=True)
+    tag_filter.add_argument("--output-dir", required=True)
+    tag_filter.add_argument("--tags-json")
+    tag_filter.add_argument("--partial", action="store_true")
+    tag_filter.add_argument("--case-sensitive", action="store_true")
+    tag_filter.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def run(argv=None, environ: Optional[Mapping[str, str]] = None,
+        factories=None) -> int:
+    args = buildParser().parse_args(argv)
+
+    if args.command == "filter-tag":
+        source_dir = Path(args.source_dir)
+        tags_json = Path(args.tags_json) if args.tags_json else \
+            source_dir / "tags.json"
+        runFilter(
+            tag=args.tag,
+            source_dir=source_dir,
+            output_dir=Path(args.output_dir),
+            tags_json=tags_json,
+            case_sensitive=args.case_sensitive,
+            partial=args.partial,
+            dry_run=args.dry_run,
+        )
+        return 0
+
+    environment = os.environ if environ is None else environ
+    cookie = environment.get("PIXIV_COOKIE", "").strip()
+    if not cookie:
+        raise ValueError("Pixiv Cookie is required")
+
+    applyRuntimeConfig(
+        user_id=args.user_id,
+        proxy=args.proxy,
+        store_path=args.store_path,
+        cookie=cookie,
+    )
+
+    if factories is None:
+        factories = {
+            "bookmark": BookmarkCrawler,
+            "artist": UserCrawler,
+        }
+
+    if args.command == "bookmark":
+        crawler = factories["bookmark"](
+            n_images=args.max_images, capacity=args.capacity_mb)
+    else:
+        crawler = factories["artist"](
+            artist_id=args.artist_id, capacity=args.capacity_mb)
+
+    flow_size = crawler.run()
+    print(f"task complete, downloaded {flow_size:.2f}MB")
+    return 0
+
+
+def main() -> int:
+    try:
+        return run()
+    except Exception as exc:
+        print(f"[ERROR]: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
