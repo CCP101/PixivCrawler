@@ -1,0 +1,140 @@
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const test = require('node:test');
+
+const { createTaskManager } = require('../task-manager');
+
+
+class FakeProcess extends EventEmitter {
+  constructor(pid) {
+    super();
+    this.pid = pid;
+    this.stdout = new EventEmitter();
+    this.stderr = new EventEmitter();
+  }
+}
+
+function crawlerInput(type = 'bookmark') {
+  return {
+    type,
+    params: type === 'bookmark'
+      ? { maxImages: 5, capacityMb: 100 }
+      : { artistId: '42', capacityMb: 100 },
+  };
+}
+
+function createFixture(options = {}) {
+  const processes = [];
+  const starts = [];
+  const stops = [];
+  const manager = createTaskManager({
+    maxCrawlerTasks: options.maxCrawlerTasks ?? 3,
+    maxLogLines: options.maxLogLines ?? 2000,
+    idFactory: (() => {
+      let id = 0;
+      return () => `task-${++id}`;
+    })(),
+    now: (() => {
+      let time = 1000;
+      return () => ++time;
+    })(),
+    startProcess: (task) => {
+      const process = new FakeProcess(processes.length + 10);
+      processes.push(process);
+      starts.push(task.id);
+      return process;
+    },
+    stopProcessTree: async (process) => {
+      stops.push(process.pid);
+    },
+  });
+  return { manager, processes, starts, stops };
+}
+
+test('queues the fourth crawler until a slot opens', () => {
+  const { manager, processes, starts } = createFixture();
+  const ids = [1, 2, 3, 4].map(() => manager.createTask(crawlerInput()));
+
+  assert.deepEqual(
+    manager.snapshot().map((task) => task.state),
+    ['running', 'running', 'running', 'queued'],
+  );
+  assert.deepEqual(starts, ids.slice(0, 3));
+
+  processes[0].emit('close', 0);
+
+  assert.equal(manager.getTask(ids[0]).state, 'completed');
+  assert.equal(manager.getTask(ids[3]).state, 'running');
+  assert.deepEqual(starts, ids);
+});
+
+test('starts tag filters immediately outside crawler slots', () => {
+  const { manager, starts } = createFixture();
+  const crawlerIds = [1, 2, 3, 4].map(
+    () => manager.createTask(crawlerInput()));
+  const filterId = manager.createTask({
+    type: 'filter-tag',
+    params: { tag: 'cat' },
+  });
+
+  assert.equal(manager.getTask(crawlerIds[3]).state, 'queued');
+  assert.equal(manager.getTask(filterId).state, 'running');
+  assert.deepEqual(starts, [...crawlerIds.slice(0, 3), filterId]);
+});
+
+test('cancels a queued task without starting it', () => {
+  const { manager, starts } = createFixture({ maxCrawlerTasks: 1 });
+  const running = manager.createTask(crawlerInput());
+  const queued = manager.createTask(crawlerInput('artist'));
+
+  assert.equal(manager.cancelTask(queued), true);
+
+  assert.equal(manager.getTask(running).state, 'running');
+  assert.equal(manager.getTask(queued).state, 'cancelled');
+  assert.deepEqual(starts, [running]);
+});
+
+test('stops a running task and starts the next queued crawler', async () => {
+  const { manager, starts, stops } = createFixture({ maxCrawlerTasks: 1 });
+  const running = manager.createTask(crawlerInput());
+  const queued = manager.createTask(crawlerInput('artist'));
+
+  assert.equal(await manager.stopTask(running), true);
+
+  assert.equal(manager.getTask(running).state, 'stopped');
+  assert.equal(manager.getTask(queued).state, 'running');
+  assert.deepEqual(stops, [10]);
+  assert.deepEqual(starts, [running, queued]);
+});
+
+test('marks a nonzero process exit as failed', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask(crawlerInput());
+
+  processes[0].emit('close', 2);
+
+  assert.equal(manager.getTask(id).state, 'failed');
+  assert.match(manager.getTask(id).error, /code 2/);
+});
+
+test('normalizes progress output and bounds per-task logs', () => {
+  const { manager, processes } = createFixture({ maxLogLines: 3 });
+  const id = manager.createTask(crawlerInput());
+
+  processes[0].stdout.emit(
+    'data',
+    Buffer.from('line1\rline2\nline3\nline4\n', 'utf8'),
+  );
+
+  assert.deepEqual(manager.getTask(id).logs, ['line2', 'line3', 'line4']);
+});
+
+test('removes only terminal tasks', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask(crawlerInput());
+
+  assert.equal(manager.removeTask(id), false);
+  processes[0].emit('close', 0);
+  assert.equal(manager.removeTask(id), true);
+  assert.equal(manager.getTask(id), undefined);
+});
