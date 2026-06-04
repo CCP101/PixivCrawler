@@ -1,8 +1,8 @@
 import concurrent.futures as futures
-import json
 import os
 from typing import Dict, Iterable, List, Set
 
+from atomic_files import mergeJsonMap
 from config import DOWNLOAD_CONFIG, USER_CONFIG
 from downloader.downloader import Downloader
 from tqdm import tqdm
@@ -56,8 +56,7 @@ class Collector():
 
         file_path = DOWNLOAD_CONFIG["STORE_PATH"] + "tags.json"
         os.makedirs(DOWNLOAD_CONFIG["STORE_PATH"], exist_ok=True)
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write(json.dumps(self.tags, indent=4, ensure_ascii=False))
+        mergeJsonMap(file_path, self.tags)
 
         printInfo("===== tag collector complete =====")
 

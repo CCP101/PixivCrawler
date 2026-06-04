@@ -3,6 +3,7 @@ import re
 import time
 
 import requests
+from atomic_files import atomicWriteBytes
 from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, OUTPUT_CONFIG
 from utils import printError, printInfo, printWarn, writeFailLog
 
@@ -52,8 +53,7 @@ def downloadImage(url: str) -> float:
                     wait_time += 2
                     continue
 
-                with open(image_path, "wb") as f:
-                    f.write(response.content)
+                atomicWriteBytes(image_path, response.content)
                 if verbose_output:
                     printInfo(f"{image_name} complete")
                 return image_size / (1 << 20)

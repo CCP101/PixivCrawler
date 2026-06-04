@@ -98,6 +98,9 @@ class TagMetadataTest(unittest.TestCase):
                 downloader = Downloader(capacity=1)
                 collector = Collector(downloader)
                 collector.add(["12345"])
+                with open(os.path.join(tmp_dir, "tags.json"), "w",
+                          encoding="utf-8") as f:
+                    json.dump({"67890": ["dog"]}, f)
 
                 with mock.patch("collector.collector.collect",
                                 side_effect=fake_collect):
@@ -109,7 +112,9 @@ class TagMetadataTest(unittest.TestCase):
                 self.assertIn(image_url, downloader.url_group)
                 with open(os.path.join(tmp_dir, "tags.json"),
                           encoding="utf-8") as f:
-                    self.assertEqual(json.load(f), {"12345": ["猫", "cat"]})
+                    self.assertEqual(
+                        json.load(f),
+                        {"67890": ["dog"], "12345": ["猫", "cat"]})
         finally:
             DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
             DOWNLOAD_CONFIG["WITH_TAG"] = original_with_tag
@@ -145,3 +150,32 @@ class TagMetadataTest(unittest.TestCase):
                     os.path.exists(os.path.join(tmp_dir, "98259515_p0.tags.txt")))
         finally:
             DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
+
+    def test_download_writes_complete_response_atomically(self):
+        original_store_path = DOWNLOAD_CONFIG["STORE_PATH"]
+        original_thread_delay = DOWNLOAD_CONFIG["THREAD_DELAY"]
+        response = mock.Mock()
+        response.status_code = 200
+        response.content = b"complete image"
+        response.headers = {"content-length": str(len(response.content))}
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                DOWNLOAD_CONFIG["STORE_PATH"] = tmp_dir + os.sep
+                DOWNLOAD_CONFIG["THREAD_DELAY"] = 0
+                with mock.patch(
+                        "downloader.download_image.requests.get",
+                        return_value=response), mock.patch(
+                            "downloader.download_image.atomicWriteBytes"
+                        ) as atomic_write:
+                    size = downloadImage(
+                        "https://i.pximg.net/img-original/"
+                        "img/2022/05/11/00/00/12/98259515_p0.jpg")
+
+                atomic_write.assert_called_once_with(
+                    os.path.join(tmp_dir, "98259515_p0.jpg"),
+                    b"complete image")
+                self.assertGreater(size, 0)
+        finally:
+            DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
+            DOWNLOAD_CONFIG["THREAD_DELAY"] = original_thread_delay
