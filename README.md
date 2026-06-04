@@ -195,6 +195,27 @@ python pixiv_crawler/filter_by_tag.py 猫 --source-dir images --output-dir selec
 
 默认使用`<source-dir>/tags.json`，精确匹配TAG，不区分大小写。需要模糊匹配时加`--partial`，只预览不复制时加`--dry-run`。
 
-### 6. 注意事项 :warning:
+### 6. Electron Windows GUI（开发版）
+
+仓库内提供了一个简单的 Electron GUI，支持：
+
+- 下载当前账号的公开收藏
+- 下载指定画师的作品
+- 按 TAG 精确或模糊筛选已下载图片
+- 最多同时运行 3 个爬虫任务，其余任务自动排队
+- 独立查看、停止或移除每个任务
+
+GUI 需要本机已安装 Node.js、Python 和本项目的 Python 依赖。首次运行：
+
+```powershell
+npm install
+npm start
+```
+
+首次使用时，在“应用设置”中填写 Pixiv 用户 UID、Cookie、代理、图片保存目录和 Python 命令。Cookie 使用 Electron `safeStorage` 调用 Windows 系统加密后保存，不会写回 `pixiv_crawler/config.py`。
+
+应用仅保存设置。任务记录与日志只保留在本次运行中，关闭应用时会终止仍在运行的 Python 子进程。
+
+### 7. 注意事项 :warning:
 
 - `COOKIE`过期时间较长，一般几天内可重复使用
