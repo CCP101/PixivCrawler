@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixiv Crawler</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">P</div>
+        <div>
+          <strong>Pixiv Crawler</strong>
+          <span>Windows 工作台</span>
+        </div>
+      </div>
+
+      <nav class="navigation" aria-label="主导航">
+        <button class="nav-item active" data-page="crawler">
+          <span class="nav-icon">01</span>
+          <span>爬虫任务</span>
+        </button>
+        <button class="nav-item" data-page="filter">
+          <span class="nav-icon">02</span>
+          <span>TAG 筛选</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-icon">03</span>
+          <span>应用设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-note">
+        <span class="status-dot"></span>
+        开发模式 · npm start
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">PIXIV CRAWLER</p>
+          <h1 id="page-title">爬虫任务</h1>
+        </div>
+        <div class="capacity-pill">
+          <span>并发槽位</span>
+          <strong id="running-capacity">0 / 3</strong>
+        </div>
+      </header>
+
+      <section class="page active" id="page-crawler">
+        <div class="panel task-creator">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">NEW TASK</p>
+              <h2>新建爬虫任务</h2>
+            </div>
+            <div class="mode-switch" role="group" aria-label="爬虫类型">
+              <button class="mode-button active" data-mode="bookmark">个人收藏</button>
+              <button class="mode-button" data-mode="artist">指定画师</button>
+            </div>
+          </div>
+
+          <form id="crawler-form">
+            <div class="form-grid">
+              <label class="field" id="bookmark-field">
+                <span>最大作品数量</span>
+                <input id="max-images" type="number" min="1" value="20" required>
+                <small>从当前账号的公开收藏中下载</small>
+              </label>
+              <label class="field hidden" id="artist-field">
+                <span>画师 UID</span>
+                <input id="artist-id" inputmode="numeric" placeholder="例如 32548944">
+                <small>下载该画师所有可访问作品</small>
+              </label>
+              <label class="field">
+                <span>流量上限（MB）</span>
+                <input id="crawler-capacity" type="number" min="1" value="200" required>
+                <small>达到上限后停止继续下载</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="crawler-message"></p>
+              <button class="primary-button" type="submit">加入任务队列</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SESSION QUEUE</p>
+            <h2>本次任务队列</h2>
+          </div>
+          <span class="section-caption">最多同时运行 3 个爬虫任务</span>
+        </div>
+        <div class="task-list" id="crawler-task-list"></div>
+      </section>
+
+      <section class="page" id="page-filter">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">TAG FILTER</p>
+              <h2>按 TAG 筛选图片</h2>
+            </div>
+            <span class="light-pill">不占用爬虫槽位</span>
+          </div>
+
+          <form id="filter-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>TAG</span>
+                <input id="filter-tag" placeholder="例如 猫 或 早瀬ユウカ" required>
+              </label>
+              <label class="field">
+                <span>匹配方式</span>
+                <select id="filter-match">
+                  <option value="exact">精确匹配</option>
+                  <option value="partial">模糊匹配</option>
+                </select>
+              </label>
+              <label class="field wide">
+                <span>源图片目录</span>
+                <div class="path-control">
+                  <input id="filter-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="filter-source">选择目录</button>
+                </div>
+              </label>
+              <label class="field wide">
+                <span>输出目录</span>
+                <div class="path-control">
+                  <input id="filter-output" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="filter-output">选择目录</button>
+                </div>
+              </label>
+            </div>
+            <label class="check-field">
+              <input id="filter-dry-run" type="checkbox">
+              <span>仅预览，不复制图片</span>
+            </label>
+            <div class="form-actions">
+              <p class="form-message" id="filter-message"></p>
+              <button class="primary-button" type="submit">开始筛选</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">FILTER TASKS</p>
+            <h2>TAG 筛选任务</h2>
+          </div>
+        </div>
+        <div class="task-list" id="filter-task-list"></div>
+      </section>
+
+      <section class="page" id="page-settings">
+        <div class="panel settings-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">APPLICATION SETTINGS</p>
+              <h2>应用设置</h2>
+            </div>
+            <span class="light-pill" id="cookie-state">尚未保存 Cookie</span>
+          </div>
+
+          <form id="settings-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>Pixiv 用户 UID</span>
+                <input id="setting-user-id" required>
+              </label>
+              <label class="field">
+                <span>代理</span>
+                <input id="setting-proxy" placeholder="127.0.0.1:1080">
+              </label>
+              <label class="field wide">
+                <span>Pixiv Cookie</span>
+                <input id="setting-cookie" type="password"
+                       placeholder="输入新 Cookie；留空则保留已保存值">
+                <small>使用 Windows 系统加密后保存，不写入 config.py</small>
+              </label>
+              <label class="field wide">
+                <span>图片保存目录</span>
+                <div class="path-control">
+                  <input id="setting-store-path" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="setting-store-path">选择目录</button>
+                </div>
+              </label>
+              <label class="field wide">
+                <span>Python 命令或可执行文件路径</span>
+                <input id="setting-python" required>
+                <small>开发版默认使用 python</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="settings-message"></p>
+              <button class="primary-button" type="submit">保存设置</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
