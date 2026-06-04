@@ -11,6 +11,10 @@ images/
 image_lib/
 result.png
 
+# Electron development
+node_modules/
+.superpowers/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
