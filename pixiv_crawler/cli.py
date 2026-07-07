@@ -7,6 +7,7 @@ from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, USER_CONFIG
 from crawlers.bookmark_crawler import BookmarkCrawler
 from crawlers.users_crawler import UserCrawler
 from filter_by_tag import runFilter
+from tag_collector import collectTagsForDirectory
 
 
 def positiveInt(value: str) -> int:
@@ -63,6 +64,12 @@ def buildParser() -> argparse.ArgumentParser:
     tag_filter.add_argument("--partial", action="store_true")
     tag_filter.add_argument("--case-sensitive", action="store_true")
     tag_filter.add_argument("--dry-run", action="store_true")
+
+    collect_tags = subparsers.add_parser("collect-tags")
+    collect_tags.add_argument("--source-dir", required=True)
+    collect_tags.add_argument("--tags-json")
+    collect_tags.add_argument("--user-id", required=True)
+    collect_tags.add_argument("--proxy", default="")
     return parser
 
 
@@ -86,6 +93,29 @@ def run(argv=None, environ: Optional[Mapping[str, str]] = None,
         return 0
 
     environment = os.environ if environ is None else environ
+
+    if args.command == "collect-tags":
+        cookie = environment.get("PIXIV_COOKIE", "").strip()
+        if not cookie:
+            raise ValueError("Pixiv Cookie is required")
+
+        source_dir = Path(args.source_dir)
+        applyRuntimeConfig(
+            user_id=args.user_id,
+            proxy=args.proxy,
+            store_path=str(source_dir),
+            cookie=cookie,
+        )
+        tags_json = Path(args.tags_json) if args.tags_json else \
+            source_dir / "tags.json"
+        found_count, saved_count = collectTagsForDirectory(
+            source_dir=source_dir,
+            tags_json=tags_json,
+        )
+        print(
+            f"tag collection complete, saved {saved_count}/{found_count} artworks")
+        return 0
+
     cookie = environment.get("PIXIV_COOKIE", "").strip()
     if not cookie:
         raise ValueError("Pixiv Cookie is required")

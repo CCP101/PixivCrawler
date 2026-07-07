@@ -152,6 +152,31 @@ class CliTest(unittest.TestCase):
             dry_run=True,
         )
 
+    def test_run_dispatches_collect_tags(self):
+        source = Path(self.tmp.name) / "images"
+        tags_json = Path(self.tmp.name) / "tags.json"
+        source.mkdir()
+
+        with mock.patch("cli.collectTagsForDirectory",
+                        return_value=(2, 2)) as collect_tags:
+            result = run([
+                "collect-tags",
+                "--source-dir",
+                str(source),
+                "--tags-json",
+                str(tags_json),
+                "--user-id",
+                "42",
+                "--proxy",
+                "127.0.0.1:1080",
+            ], environ={"PIXIV_COOKIE": "secret"})
+
+        self.assertEqual(result, 0)
+        collect_tags.assert_called_once_with(
+            source_dir=source,
+            tags_json=tags_json,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

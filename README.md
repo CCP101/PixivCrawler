@@ -195,7 +195,25 @@ python pixiv_crawler/filter_by_tag.py 猫 --source-dir images --output-dir selec
 
 默认使用`<source-dir>/tags.json`，精确匹配TAG，不区分大小写。需要模糊匹配时加`--partial`，只预览不复制时加`--dry-run`。
 
-### 6. Electron Windows GUI（开发版）
+### 6. 为本地图片补充TAG索引
+
+如果图片已经在本地，但缺少`tags.json`，可以根据文件名批量补充TAG索引。
+文件名需要符合Pixiv下载格式，例如`144431180_p0.png`、`144431180_p1.jpg`。
+
+```powershell
+$env:PIXIV_COOKIE = "你的 Pixiv Cookie"
+python pixiv_crawler/cli.py collect-tags --source-dir images --user-id 你的Pixiv用户UID
+```
+
+默认将TAG合并保存到`<source-dir>/tags.json`。如需指定索引文件：
+
+```powershell
+python pixiv_crawler/cli.py collect-tags --source-dir images --tags-json images/tags.json --user-id 你的Pixiv用户UID --proxy 127.0.0.1:1080
+```
+
+该命令会跳过非Pixiv图片文件名，并用原子合并写入避免覆盖已有作品TAG。
+
+### 7. Electron Windows GUI（开发版）
 
 仓库内提供了一个简单的 Electron GUI，支持：
 
@@ -216,6 +234,6 @@ npm start
 
 应用仅保存设置。任务记录与日志只保留在本次运行中，关闭应用时会终止仍在运行的 Python 子进程。
 
-### 7. 注意事项 :warning:
+### 8. 注意事项 :warning:
 
 - `COOKIE`过期时间较长，一般几天内可重复使用
