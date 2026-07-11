@@ -48,5 +48,5 @@ if __name__ == "__main__":
     # https://www.pixiv.net/artworks/136727170 2025-10-26
     # https://www.pixiv.net/artworks/138022897 2025-12-02
     # https://www.pixiv.net/artworks/141464716 2026-02-24
-    app = BookmarkCrawler(n_images=3120, capacity=204800)
+    app = BookmarkCrawler(n_images=10, capacity=204800)
     app.run()

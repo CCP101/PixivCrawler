@@ -11,7 +11,7 @@ PACKAGE_DIR = os.path.join(ROOT_DIR, "pixiv_crawler")
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
-from filter_by_tag import copyImages, findIllustIds, iterImages, loadTags
+from filter_by_tag import findIllustIds, iterImages, loadTags, moveImages
 
 
 class FilterByTagTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class FilterByTagTest(unittest.TestCase):
             findIllustIds(tags, "land", partial=True),
             {"67890"})
 
-    def test_copies_images_matching_tag_index(self):
+    def test_moves_images_matching_tag_index(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             source_dir = Path(tmp_dir) / "images"
             output_dir = Path(tmp_dir) / "selected"
@@ -57,15 +57,18 @@ class FilterByTagTest(unittest.TestCase):
             tags = loadTags(tags_json)
             illust_ids = findIllustIds(tags, "cat")
             image_paths = list(iterImages(source_dir, illust_ids))
-            copied = copyImages(image_paths, output_dir)
+            moved = moveImages(image_paths, output_dir)
 
-            self.assertEqual(copied, 2)
+            self.assertEqual(moved, 2)
             self.assertEqual(
                 sorted(path.name for path in output_dir.iterdir()),
                 ["12345_p0.jpg", "12345_p1.png"])
             self.assertEqual(
                 (output_dir / "12345_p0.jpg").read_bytes(),
                 b"image-0")
+            self.assertFalse((source_dir / "12345_p0.jpg").exists())
+            self.assertFalse((source_dir / "12345_p1.png").exists())
+            self.assertTrue((source_dir / "67890_p0.jpg").exists())
 
     def test_dry_run_does_not_create_output_directory(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -75,7 +78,8 @@ class FilterByTagTest(unittest.TestCase):
             image_path = source_dir / "12345_p0.jpg"
             image_path.write_bytes(b"image")
 
-            copied = copyImages([image_path], output_dir, dry_run=True)
+            moved = moveImages([image_path], output_dir, dry_run=True)
 
-            self.assertEqual(copied, 1)
+            self.assertEqual(moved, 1)
             self.assertFalse(output_dir.exists())
+            self.assertTrue(image_path.exists())

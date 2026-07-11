@@ -1,6 +1,7 @@
 const pageTitles = {
   crawler: '爬虫任务',
   filter: 'TAG 筛选',
+  'collect-tags': 'TAG 补全',
   settings: '应用设置',
 };
 
@@ -63,6 +64,9 @@ function taskTitle(task) {
   if (task.type === 'artist') {
     return `画师 ${task.params.artistId}`;
   }
+  if (task.type === 'collect-tags') {
+    return '本地图片 TAG 补全';
+  }
   return `TAG：${task.params.tag}`;
 }
 
@@ -73,8 +77,11 @@ function taskDescription(task) {
   if (task.type === 'artist') {
     return `画师 UID ${task.params.artistId} · 上限 ${task.params.capacityMb} MB`;
   }
+  if (task.type === 'collect-tags') {
+    return `图片目录：${task.params.sourceDir}`;
+  }
   return `${task.params.partial ? '模糊' : '精确'}匹配 · ${
-    task.params.dryRun ? '仅预览' : '复制图片'
+    task.params.dryRun ? '仅预览' : '移动图片'
   }`;
 }
 
@@ -135,9 +142,16 @@ function renderTasks(nextTasks = tasks) {
       .map((details) => details.closest('.task-card').dataset.taskId),
   );
   tasks = nextTasks;
-  const crawlerTasks = tasks.filter((task) => task.type !== 'filter-tag');
+  const crawlerTasks = tasks.filter(
+    (task) => ['bookmark', 'artist'].includes(task.type),
+  );
   const filterTasks = tasks.filter((task) => task.type === 'filter-tag');
-  const running = crawlerTasks.filter((task) => task.state === 'running').length;
+  const collectTagsTasks = tasks.filter(
+    (task) => task.type === 'collect-tags',
+  );
+  const running = tasks.filter(
+    (task) => task.type !== 'filter-tag' && task.state === 'running',
+  ).length;
   byId('running-capacity').textContent = `${running} / 3`;
   renderTaskList(
     'crawler-task-list',
@@ -149,6 +163,12 @@ function renderTasks(nextTasks = tasks) {
     'filter-task-list',
     filterTasks,
     '还没有 TAG 筛选任务。',
+    openLogIds,
+  );
+  renderTaskList(
+    'collect-tags-task-list',
+    collectTagsTasks,
+    '还没有 TAG 补全任务。',
     openLogIds,
   );
 }
@@ -164,6 +184,9 @@ async function loadSettings() {
     : '尚未保存 Cookie';
   if (!byId('filter-source').value) {
     byId('filter-source').value = settings.storePath;
+  }
+  if (!byId('collect-tags-source').value) {
+    byId('collect-tags-source').value = settings.storePath;
   }
 }
 
@@ -183,6 +206,7 @@ async function handleSettingsSubmit(event) {
       ? '已安全保存 Cookie'
       : '尚未保存 Cookie';
     byId('filter-source').value = saved.storePath;
+    byId('collect-tags-source').value = saved.storePath;
     showMessage('settings-message', '设置已保存。', true);
   } catch (error) {
     showMessage('settings-message', error.message);
@@ -225,6 +249,22 @@ async function handleFilterSubmit(event) {
     showMessage('filter-message', 'TAG 筛选任务已启动。', true);
   } catch (error) {
     showMessage('filter-message', error.message);
+  }
+}
+
+async function handleCollectTagsSubmit(event) {
+  event.preventDefault();
+  showMessage('collect-tags-message', '');
+  try {
+    await window.pixivGui.createTask({
+      type: 'collect-tags',
+      params: {
+        sourceDir: byId('collect-tags-source').value.trim(),
+      },
+    });
+    showMessage('collect-tags-message', 'TAG 补全任务已加入队列。', true);
+  } catch (error) {
+    showMessage('collect-tags-message', error.message);
   }
 }
 
@@ -271,9 +311,11 @@ function bindEvents() {
   });
   byId('crawler-form').addEventListener('submit', handleCrawlerSubmit);
   byId('filter-form').addEventListener('submit', handleFilterSubmit);
+  byId('collect-tags-form').addEventListener('submit', handleCollectTagsSubmit);
   byId('settings-form').addEventListener('submit', handleSettingsSubmit);
   byId('crawler-task-list').addEventListener('click', handleTaskAction);
   byId('filter-task-list').addEventListener('click', handleTaskAction);
+  byId('collect-tags-task-list').addEventListener('click', handleTaskAction);
 }
 
 async function initialize() {

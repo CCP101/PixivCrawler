@@ -51,18 +51,18 @@ def iterImages(source_dir: Path, illust_ids: Iterable[str]):
             yield image_path
 
 
-def copyImages(image_paths: Iterable[Path], output_dir: Path,
+def moveImages(image_paths: Iterable[Path], output_dir: Path,
                dry_run: bool = False) -> int:
     if not dry_run:
         output_dir.mkdir(parents=True, exist_ok=True)
-    copied = 0
+    moved = 0
     for image_path in image_paths:
-        copied += 1
+        moved += 1
         target_path = output_dir / image_path.name
         print(f"{image_path} -> {target_path}")
         if not dry_run:
-            shutil.copy2(image_path, target_path)
-    return copied
+            shutil.move(image_path, target_path)
+    return moved
 
 
 def runFilter(tag: str, source_dir: Path, output_dir: Path, tags_json: Path,
@@ -71,22 +71,23 @@ def runFilter(tag: str, source_dir: Path, output_dir: Path, tags_json: Path,
     tags = loadTags(tags_json)
     illust_ids = findIllustIds(tags, tag, case_sensitive, partial)
     image_paths = list(iterImages(source_dir, illust_ids))
-    copied = copyImages(image_paths, output_dir, dry_run)
+    moved = moveImages(image_paths, output_dir, dry_run)
     print(
-        f"matched {len(illust_ids)} artworks and {copied} images for tag: {tag}")
-    return len(illust_ids), copied
+        f"matched {len(illust_ids)} artworks and moved {moved} images "
+        f"for tag: {tag}")
+    return len(illust_ids), moved
 
 
 def buildParser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Copy downloaded Pixiv images matching a tag in tags.json.")
+        description="Move downloaded Pixiv images matching a tag in tags.json.")
     parser.add_argument("tag", help="tag to match, for example cat or 猫")
     parser.add_argument(
         "-s", "--source-dir", default="images",
         help="directory containing downloaded images, default: images")
     parser.add_argument(
         "-o", "--output-dir", required=True,
-        help="directory to copy matched images into")
+        help="directory to move matched images into")
     parser.add_argument(
         "-j", "--tags-json",
         help="path to tags.json, default: <source-dir>/tags.json")
@@ -98,7 +99,7 @@ def buildParser() -> argparse.ArgumentParser:
         help="use case-sensitive tag matching")
     parser.add_argument(
         "--dry-run", action="store_true",
-        help="print matched copies without writing files")
+        help="print matched moves without writing files")
     return parser
 
 

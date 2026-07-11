@@ -22,7 +22,7 @@ function createTaskManager({
   const crawlerQueue = [];
 
   function isCrawler(task) {
-    return task.type === 'bookmark' || task.type === 'artist';
+    return ['bookmark', 'artist', 'collect-tags'].includes(task.type);
   }
 
   function publicTask(task) {
@@ -60,7 +60,9 @@ function createTaskManager({
       task.logs.splice(0, task.logs.length - maxLogLines);
     }
     const summary = [...lines].reverse().find(
-      (line) => line.startsWith('matched ') || line.startsWith('task complete'),
+      (line) => line.startsWith('matched ')
+        || line.startsWith('task complete')
+        || line.startsWith('tag collection complete'),
     );
     if (summary) {
       task.result = summary;
@@ -150,7 +152,12 @@ function createTaskManager({
   }
 
   function createTask(input) {
-    if (!['bookmark', 'artist', 'filter-tag'].includes(input.type)) {
+    if (![
+      'bookmark',
+      'artist',
+      'filter-tag',
+      'collect-tags',
+    ].includes(input.type)) {
       throw new Error(`Unsupported task type: ${input.type}`);
     }
     const task = {

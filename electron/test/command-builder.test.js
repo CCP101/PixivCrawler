@@ -71,6 +71,26 @@ test('builds tag filter launch without cookie', (t) => {
   assert.equal(launch.args.includes('--dry-run'), true);
 });
 
+test('builds local tag collection launch with crawler credentials', (t) => {
+  const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixiv-collect-'));
+  t.after(() => fs.rmSync(sourceDir, { recursive: true, force: true }));
+
+  const launch = buildLaunch({
+    id: 'collect-1',
+    type: 'collect-tags',
+    params: { sourceDir },
+  }, runtimeSettings, repoRoot);
+
+  assert.deepEqual(launch.args.slice(2), [
+    'collect-tags',
+    '--source-dir', sourceDir,
+    '--user-id', '42',
+    '--proxy', '127.0.0.1:1080',
+  ]);
+  assert.equal(launch.args.includes('secret-cookie'), false);
+  assert.equal(launch.env.PIXIV_COOKIE, 'secret-cookie');
+});
+
 test('rejects missing crawler settings and invalid numbers', () => {
   assert.throws(
     () => validateTaskInput({
@@ -102,5 +122,15 @@ test('rejects tag filter source without tags index', (t) => {
       },
     }, runtimeSettings),
     /tags\.json/,
+  );
+});
+
+test('rejects tag collection source that is not a directory', () => {
+  assert.throws(
+    () => validateTaskInput({
+      type: 'collect-tags',
+      params: { sourceDir: 'Z:\\missing-pixiv-images' },
+    }, runtimeSettings),
+    /source directory does not exist/i,
   );
 });

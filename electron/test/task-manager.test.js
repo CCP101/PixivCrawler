@@ -82,6 +82,18 @@ test('starts tag filters immediately outside crawler slots', () => {
   assert.deepEqual(starts, [...crawlerIds.slice(0, 3), filterId]);
 });
 
+test('queues tag collection inside crawler slots', () => {
+  const { manager, starts } = createFixture({ maxCrawlerTasks: 1 });
+  const crawlerId = manager.createTask(crawlerInput());
+  const collectId = manager.createTask({
+    type: 'collect-tags',
+    params: { sourceDir: 'D:\\images' },
+  });
+
+  assert.equal(manager.getTask(collectId).state, 'queued');
+  assert.deepEqual(starts, [crawlerId]);
+});
+
 test('cancels a queued task without starting it', () => {
   const { manager, starts } = createFixture({ maxCrawlerTasks: 1 });
   const running = manager.createTask(crawlerInput());

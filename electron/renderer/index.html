@@ -27,8 +27,12 @@
           <span class="nav-icon">02</span>
           <span>TAG 筛选</span>
         </button>
-        <button class="nav-item" data-page="settings">
+        <button class="nav-item" data-page="collect-tags">
           <span class="nav-icon">03</span>
+          <span>TAG 补全</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-icon">04</span>
           <span>应用设置</span>
         </button>
       </nav>
@@ -141,7 +145,7 @@
             </div>
             <label class="check-field">
               <input id="filter-dry-run" type="checkbox">
-              <span>仅预览，不复制图片</span>
+              <span>仅预览，不移动图片</span>
             </label>
             <div class="form-actions">
               <p class="form-message" id="filter-message"></p>
@@ -157,6 +161,45 @@
           </div>
         </div>
         <div class="task-list" id="filter-task-list"></div>
+      </section>
+
+      <section class="page" id="page-collect-tags">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">LOCAL TAG COLLECTION</p>
+              <h2>为本地图片补充 TAG 索引</h2>
+            </div>
+            <span class="light-pill">写入目录内 tags.json</span>
+          </div>
+
+          <form id="collect-tags-form">
+            <div class="form-grid">
+              <label class="field wide">
+                <span>图片目录</span>
+                <div class="path-control">
+                  <input id="collect-tags-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="collect-tags-source">选择目录</button>
+                </div>
+                <small>识别类似 144431180_p0.png 的文件名，并按作品 ID 获取 TAG</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="collect-tags-message"></p>
+              <button class="primary-button" type="submit">开始补全 TAG</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TAG COLLECTION TASKS</p>
+            <h2>TAG 补全任务</h2>
+          </div>
+          <span class="section-caption">占用一个网络并发槽位</span>
+        </div>
+        <div class="task-list" id="collect-tags-task-list"></div>
       </section>
 
       <section class="page" id="page-settings">

@@ -15,7 +15,12 @@ function requirePositiveInteger(value, label) {
 }
 
 function validateTaskInput(task, runtimeSettings) {
-  if (!task || !['bookmark', 'artist', 'filter-tag'].includes(task.type)) {
+  if (!task || ![
+    'bookmark',
+    'artist',
+    'filter-tag',
+    'collect-tags',
+  ].includes(task.type)) {
     throw new Error('Unsupported task type');
   }
   requireText(runtimeSettings.pythonCommand, 'Python command');
@@ -33,6 +38,17 @@ function validateTaskInput(task, runtimeSettings) {
     if (!fs.existsSync(tagsJson)) {
       throw new Error(`tags.json does not exist: ${tagsJson}`);
     }
+    return;
+  }
+
+  if (task.type === 'collect-tags') {
+    requireText(task.params.sourceDir, 'Source directory');
+    if (!fs.existsSync(task.params.sourceDir)
+        || !fs.statSync(task.params.sourceDir).isDirectory()) {
+      throw new Error('Source directory does not exist');
+    }
+    requireText(runtimeSettings.userId, 'Pixiv user ID');
+    requireText(runtimeSettings.cookie, 'Cookie');
     return;
   }
 
@@ -79,6 +95,15 @@ function buildLaunch(task, runtimeSettings, repoRoot) {
     }
     if (task.params.dryRun) {
       args.push('--dry-run');
+    }
+  } else if (task.type === 'collect-tags') {
+    env.PIXIV_COOKIE = runtimeSettings.cookie;
+    args.push(
+      '--source-dir', task.params.sourceDir,
+      '--user-id', runtimeSettings.userId,
+    );
+    if (runtimeSettings.proxy) {
+      args.push('--proxy', runtimeSettings.proxy);
     }
   } else {
     env.PIXIV_COOKIE = runtimeSettings.cookie;

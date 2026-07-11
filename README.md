@@ -187,13 +187,13 @@ graph LR;
 
 ### 5. 按TAG筛选图片
 
-下载完成后，可以用`tags.json`快速复制某个TAG对应的图片：
+下载完成后，可以用`tags.json`快速移动某个TAG对应的图片：
 
 ```bash
 python pixiv_crawler/filter_by_tag.py 猫 --source-dir images --output-dir selected/cat
 ```
 
-默认使用`<source-dir>/tags.json`，精确匹配TAG，不区分大小写。需要模糊匹配时加`--partial`，只预览不复制时加`--dry-run`。
+默认使用`<source-dir>/tags.json`，精确匹配TAG，不区分大小写。需要模糊匹配时加`--partial`，只预览不移动时加`--dry-run`。
 
 ### 6. 为本地图片补充TAG索引
 
