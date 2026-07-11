@@ -21,6 +21,76 @@ function createTaskManager({
   const tasks = new Map();
   const crawlerQueue = [];
 
+  function initialProgress(state = 'queued') {
+    return {
+      current: 0,
+      total: null,
+      percent: 0,
+      indeterminate: true,
+      label: state === 'queued' ? 'Waiting' : 'Starting',
+    };
+  }
+
+  function setProgress(task, current, total, label) {
+    const validTotal = Number.isFinite(total) && total > 0 ? total : null;
+    const validCurrent = Number.isFinite(current) && current >= 0
+      ? current
+      : 0;
+    task.progress = {
+      current: validTotal ? Math.min(validCurrent, validTotal) : validCurrent,
+      total: validTotal,
+      percent: validTotal
+        ? Math.min(100, Math.round((validCurrent / validTotal) * 100))
+        : 0,
+      indeterminate: !validTotal,
+      label,
+    };
+  }
+
+  function updateProgressFromLine(task, line) {
+    // tqdm writes progress to stderr using carriage returns. appendLog turns
+    // those refreshes into logical lines before they reach this parser.
+    const tqdm = line.match(
+      /^\s*([^:]+):.*?\|\s*(\d+)\/(\d+)(?:\s|\[|$)/,
+    );
+    if (tqdm) {
+      setProgress(task, Number(tqdm[2]), Number(tqdm[3]), tqdm[1].trim());
+      return;
+    }
+
+    const tagStart = line.match(/collect tags for (\d+) local artworks/i);
+    if (tagStart) {
+      setProgress(task, 0, Number(tagStart[1]), 'collecting tags');
+      return;
+    }
+
+    const tagComplete = line.match(
+      /tag collection complete(?:, saved|:)?\s*(\d+)\/(\d+)/i,
+    );
+    if (tagComplete) {
+      // The first value is successfully saved; all artworks represented by
+      // the denominator have nevertheless been processed.
+      setProgress(
+        task,
+        Number(tagComplete[2]),
+        Number(tagComplete[2]),
+        `saved ${tagComplete[1]} artworks`,
+      );
+      return;
+    }
+
+    const totalImages = line.match(/total images:\s*(\d+)/i);
+    if (totalImages) {
+      setProgress(task, 0, Number(totalImages[1]), 'downloading');
+      return;
+    }
+
+    const downloadable = line.match(/downloadable artworks:\s*(\d+)/i);
+    if (downloadable) {
+      setProgress(task, 0, Number(downloadable[1]), 'collecting urls');
+    }
+  }
+
   function isCrawler(task) {
     return ['bookmark', 'artist', 'collect-tags'].includes(task.type);
   }
@@ -38,6 +108,7 @@ function createTaskManager({
       startedAt: task.startedAt,
       endedAt: task.endedAt,
       logs: [...task.logs],
+      progress: { ...task.progress },
       result: task.result,
       error: task.error,
     };
@@ -56,6 +127,9 @@ function createTaskManager({
       return;
     }
     task.logs.push(...lines);
+    for (const line of lines) {
+      updateProgressFromLine(task, line);
+    }
     if (task.logs.length > maxLogLines) {
       task.logs.splice(0, task.logs.length - maxLogLines);
     }
@@ -108,6 +182,10 @@ function createTaskManager({
     task.error = error || '';
     task.endedAt = now();
     task.process = null;
+    if (state === 'completed') {
+      const total = task.progress.total || 1;
+      setProgress(task, total, total, 'Completed');
+    }
     notify();
     schedule();
   }
@@ -132,6 +210,7 @@ function createTaskManager({
   function startTask(task) {
     task.state = 'running';
     task.startedAt = now();
+    task.progress = initialProgress('running');
     notify();
     try {
       task.process = startProcess(publicTask(task));
@@ -177,6 +256,7 @@ function createTaskManager({
         stdout: '',
         stderr: '',
       },
+      progress: initialProgress(),
     };
     tasks.set(task.id, task);
     notify();

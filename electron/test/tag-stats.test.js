@@ -1,0 +1,75 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+
+const { calculateTagStats, loadTagStats } = require('../tag-stats');
+
+
+test('counts image pages and each tag once per artwork', () => {
+  const result = calculateTagStats({
+    100: ['cat', 'blue', 'cat'],
+    101: ['cat', 'red'],
+    102: [],
+  }, new Map([['100', 2], ['101', 1]]));
+  assert.equal(result.totalArtworks, 3);
+  assert.equal(result.totalImages, 3);
+  assert.equal(result.totalTags, 3);
+  assert.deepEqual(result.stats, [
+    { tag: 'cat', count: 3, artworkCount: 2 },
+    { tag: 'blue', count: 2, artworkCount: 1 },
+    { tag: 'red', count: 1, artworkCount: 1 },
+  ]);
+});
+
+test('supports wrapped maps, record arrays, and tag objects', () => {
+  assert.deepEqual(calculateTagStats({ artworks: {
+    1: { tags: [{ tag: '猫' }, { name: 'cat' }] },
+    2: { tagList: ['猫'] },
+  } }, new Map([['1', 2], ['2', 1]])).stats, [
+    { tag: '猫', count: 3, artworkCount: 2 },
+    { tag: 'cat', count: 2, artworkCount: 1 },
+  ]);
+  assert.deepEqual(calculateTagStats([
+    { id: '1', tags: ['landscape'] },
+    { id: '2', tags: ['landscape', 'sky'] },
+  ], new Map([['1', 1], ['2', 1]])).stats, [
+    { tag: 'landscape', count: 2, artworkCount: 2 },
+    { tag: 'sky', count: 1, artworkCount: 1 },
+  ]);
+});
+
+test('loads only tags.json from the selected directory', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tag-stats-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(directory, 'tags.json'), JSON.stringify({
+    1: ['cat'],
+    2: ['cat', 'dog'],
+    3: ['missing'],
+  }));
+  fs.writeFileSync(path.join(directory, '1_p0.jpg'), '');
+  fs.writeFileSync(path.join(directory, '1_p1.png'), '');
+  fs.writeFileSync(path.join(directory, '2_p0.webp'), '');
+  fs.writeFileSync(path.join(directory, '2_note.txt'), '');
+  const result = await loadTagStats(directory);
+  assert.equal(result.sourcePath, path.join(directory, 'tags.json'));
+  assert.equal(result.totalImages, 3);
+  assert.deepEqual(result.stats, [
+    { tag: 'cat', count: 3, artworkCount: 2 },
+    { tag: 'dog', count: 1, artworkCount: 1 },
+    { tag: 'missing', count: 0, artworkCount: 1 },
+  ]);
+});
+
+test('reports missing and invalid tags.json', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tag-stats-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  await assert.rejects(loadTagStats(directory), /tags\.json does not exist/);
+  fs.writeFileSync(path.join(directory, 'tags.json'), '{bad json');
+  await assert.rejects(loadTagStats(directory), /invalid JSON/);
+});
+
+test('rejects unsupported top-level values', () => {
+  assert.throws(() => calculateTagStats('not a map'), /object or array/);
+});

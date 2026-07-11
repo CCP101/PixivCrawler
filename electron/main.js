@@ -11,6 +11,7 @@ const {
 const { buildLaunch, validateTaskInput } = require('./command-builder');
 const { createSettingsStore } = require('./settings-store');
 const { createTaskManager } = require('./task-manager');
+const { loadTagStats } = require('./tag-stats');
 
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -103,6 +104,9 @@ function registerIpcHandlers() {
   ));
   ipcMain.handle('tasks:remove', (_event, taskId) => (
     taskManager.removeTask(taskId)
+  ));
+  ipcMain.handle('tags:stats', (_event, sourceDirectory) => (
+    loadTagStats(sourceDirectory)
   ));
 }
 

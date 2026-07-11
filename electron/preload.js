@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('pixivGui', {
   cancelTask: (taskId) => ipcRenderer.invoke('tasks:cancel', taskId),
   stopTask: (taskId) => ipcRenderer.invoke('tasks:stop', taskId),
   removeTask: (taskId) => ipcRenderer.invoke('tasks:remove', taskId),
+  loadTagStats: (sourceDirectory) => (
+    ipcRenderer.invoke('tags:stats', sourceDirectory)
+  ),
   onTasksChanged: (callback) => {
     const listener = (_event, tasks) => callback(tasks);
     ipcRenderer.on('tasks:changed', listener);

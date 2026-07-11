@@ -2,6 +2,7 @@ const pageTitles = {
   crawler: '爬虫任务',
   filter: 'TAG 筛选',
   'collect-tags': 'TAG 补全',
+  'tag-stats': 'TAG 统计',
   settings: '应用设置',
 };
 
@@ -100,6 +101,41 @@ function taskActions(task) {
   )).join('');
 }
 
+function taskProgress(task) {
+  if (!['bookmark', 'artist', 'collect-tags'].includes(task.type)) {
+    return '';
+  }
+  const progress = task.progress || {};
+  const numericPercent = Number(progress.percent);
+  const determinate = !progress.indeterminate && Number.isFinite(numericPercent);
+  const percent = determinate
+    ? Math.min(100, Math.max(0, numericPercent))
+    : 0;
+  const current = Number(progress.current);
+  const total = Number(progress.total);
+  let detail = progress.label || (task.state === 'queued' ? '等待开始' : '处理中');
+  if (Number.isFinite(current) && Number.isFinite(total) && total > 0) {
+    detail += ` · ${current} / ${total}`;
+  }
+  if (determinate) {
+    detail += ` · ${Math.round(percent)}%`;
+  }
+  const aria = determinate
+    ? `aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"`
+    : '';
+  return `
+    <div class="task-progress ${determinate ? '' : 'indeterminate'}">
+      <div class="task-progress-label">
+        <span>${escapeHtml(detail)}</span>
+      </div>
+      <div class="task-progress-track" role="progressbar" ${aria}
+           aria-label="${escapeHtml(taskTitle(task))}进度">
+        <span class="task-progress-bar" style="--progress: ${percent}%"></span>
+      </div>
+    </div>
+  `;
+}
+
 function taskCard(task, openLogIds) {
   const logs = task.logs.length
     ? escapeHtml(task.logs.join('\n'))
@@ -117,6 +153,7 @@ function taskCard(task, openLogIds) {
           <p class="task-meta">${escapeHtml(taskDescription(task))}</p>
         </div>
       </div>
+      ${taskProgress(task)}
       ${task.result ? `<p class="task-result">${escapeHtml(task.result)}</p>` : ''}
       ${task.error ? `<p class="task-error">${escapeHtml(task.error)}</p>` : ''}
       <div class="task-card-footer">
@@ -188,6 +225,9 @@ async function loadSettings() {
   if (!byId('collect-tags-source').value) {
     byId('collect-tags-source').value = settings.storePath;
   }
+  if (!byId('tag-stats-source').value) {
+    byId('tag-stats-source').value = settings.storePath;
+  }
 }
 
 async function handleSettingsSubmit(event) {
@@ -207,9 +247,70 @@ async function handleSettingsSubmit(event) {
       : '尚未保存 Cookie';
     byId('filter-source').value = saved.storePath;
     byId('collect-tags-source').value = saved.storePath;
+    byId('tag-stats-source').value = saved.storePath;
     showMessage('settings-message', '设置已保存。', true);
   } catch (error) {
     showMessage('settings-message', error.message);
+  }
+}
+
+function normalizeTagStats(result) {
+  const entries = Array.isArray(result)
+    ? result
+    : (result?.tags || result?.entries || result?.stats || []);
+  return entries.map((entry) => {
+    if (Array.isArray(entry)) {
+      return { tag: entry[0], count: Number(entry[1]) || 0 };
+    }
+    return {
+      tag: entry.tag ?? entry.name ?? '',
+      count: Number(entry.imageCount ?? entry.count) || 0,
+      artworkCount: Number.isFinite(Number(entry.artworkCount))
+        ? Number(entry.artworkCount)
+        : null,
+    };
+  }).filter((entry) => entry.tag).sort((a, b) => (
+    b.count - a.count || String(a.tag).localeCompare(String(b.tag), 'zh-CN')
+  ));
+}
+
+function renderTagStats(result) {
+  const entries = normalizeTagStats(result);
+  const totalImages = Number(result?.totalImages ?? result?.imageCount);
+  byId('tag-stats-summary').textContent = Number.isFinite(totalImages)
+    ? `${entries.length} 个 TAG · ${totalImages} 张图片`
+    : `${entries.length} 个 TAG`;
+  if (!entries.length) {
+    byId('tag-stats-results').innerHTML = '<div class="empty-state">tags.json 中没有可统计的 TAG。</div>';
+    return;
+  }
+  const showArtworkCount = entries.some((entry) => entry.artworkCount !== null);
+  byId('tag-stats-results').innerHTML = `
+    <div class="tag-stats-table-wrap">
+      <table class="tag-stats-table">
+        <caption class="visually-hidden">TAG 对应图片数量，按图片数量降序排列</caption>
+        <thead><tr><th scope="col">排名</th><th scope="col">TAG</th><th scope="col">图片数量</th>${showArtworkCount ? '<th scope="col">作品数量</th>' : ''}</tr></thead>
+        <tbody>${entries.map((entry, index) => `
+          <tr><td>${index + 1}</td><th scope="row">${escapeHtml(entry.tag)}</th><td class="numeric-cell">${entry.count}</td>${showArtworkCount ? `<td class="numeric-cell">${entry.artworkCount ?? '—'}</td>` : ''}</tr>
+        `).join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+async function handleTagStatsSubmit(event) {
+  event.preventDefault();
+  const sourceDir = byId('tag-stats-source').value.trim();
+  const button = byId('tag-stats-submit');
+  showMessage('tag-stats-message', '正在读取 tags.json…');
+  button.disabled = true;
+  try {
+    const result = await window.pixivGui.loadTagStats(sourceDir);
+    renderTagStats(result);
+    showMessage('tag-stats-message', 'TAG 统计已更新。', true);
+  } catch (error) {
+    showMessage('tag-stats-message', error.message);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -312,6 +413,7 @@ function bindEvents() {
   byId('crawler-form').addEventListener('submit', handleCrawlerSubmit);
   byId('filter-form').addEventListener('submit', handleFilterSubmit);
   byId('collect-tags-form').addEventListener('submit', handleCollectTagsSubmit);
+  byId('tag-stats-form').addEventListener('submit', handleTagStatsSubmit);
   byId('settings-form').addEventListener('submit', handleSettingsSubmit);
   byId('crawler-task-list').addEventListener('click', handleTaskAction);
   byId('filter-task-list').addEventListener('click', handleTaskAction);

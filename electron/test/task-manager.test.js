@@ -60,6 +60,13 @@ test('queues the fourth crawler until a slot opens', () => {
     ['running', 'running', 'running', 'queued'],
   );
   assert.deepEqual(starts, ids.slice(0, 3));
+  assert.deepEqual(manager.getTask(ids[3]).progress, {
+    current: 0,
+    total: null,
+    percent: 0,
+    indeterminate: true,
+    label: 'Waiting',
+  });
 
   processes[0].emit('close', 0);
 
@@ -139,6 +146,78 @@ test('normalizes progress output and bounds per-task logs', () => {
   );
 
   assert.deepEqual(manager.getTask(id).logs, ['line2', 'line3', 'line4']);
+});
+
+test('derives determinate progress from tqdm output', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask(crawlerInput());
+
+  processes[0].stderr.emit(
+    'data',
+    Buffer.from('downloading:  40%|####      | 2/5 [00:01<00:02]\r', 'utf8'),
+  );
+
+  assert.deepEqual(manager.getTask(id).progress, {
+    current: 2,
+    total: 5,
+    percent: 40,
+    indeterminate: false,
+    label: 'downloading',
+  });
+});
+
+test('derives collect-tags total and treats failed saves as processed', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask({
+    type: 'collect-tags',
+    params: { sourceDir: 'D:\\images' },
+  });
+
+  processes[0].stdout.emit(
+    'data',
+    Buffer.from('[INFO]: ===== collect tags for 10 local artworks =====\n'),
+  );
+  assert.equal(manager.getTask(id).progress.total, 10);
+  assert.equal(manager.getTask(id).progress.current, 0);
+
+  processes[0].stdout.emit(
+    'data',
+    Buffer.from('tag collection complete, saved 8/10 artworks\n'),
+  );
+  assert.deepEqual(manager.getTask(id).progress, {
+    current: 10,
+    total: 10,
+    percent: 100,
+    indeterminate: false,
+    label: 'saved 8 artworks',
+  });
+});
+
+test('keeps progress indeterminate until a reliable total is logged', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask(crawlerInput('artist'));
+
+  assert.equal(manager.getTask(id).progress.indeterminate, true);
+  processes[0].stdout.emit(
+    'data',
+    Buffer.from('[INFO]: ===== collect user 42 complete =====\n'),
+  );
+  assert.equal(manager.getTask(id).progress.indeterminate, true);
+});
+
+test('marks completed tasks as 100 percent even without a known total', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask(crawlerInput('artist'));
+
+  processes[0].emit('close', 0);
+
+  assert.deepEqual(manager.getTask(id).progress, {
+    current: 1,
+    total: 1,
+    percent: 100,
+    indeterminate: false,
+    label: 'Completed',
+  });
 });
 
 test('combines stdout chunks until a logical line is complete', () => {

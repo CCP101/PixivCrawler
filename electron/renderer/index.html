@@ -31,8 +31,12 @@
           <span class="nav-icon">03</span>
           <span>TAG 补全</span>
         </button>
-        <button class="nav-item" data-page="settings">
+        <button class="nav-item" data-page="tag-stats">
           <span class="nav-icon">04</span>
+          <span>TAG 统计</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-icon">05</span>
           <span>应用设置</span>
         </button>
       </nav>
@@ -200,6 +204,47 @@
           <span class="section-caption">占用一个网络并发槽位</span>
         </div>
         <div class="task-list" id="collect-tags-task-list"></div>
+      </section>
+
+      <section class="page" id="page-tag-stats">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">TAG STATISTICS</p>
+              <h2>统计本地 TAG 图片数量</h2>
+            </div>
+            <span class="light-pill">读取目录内 tags.json</span>
+          </div>
+
+          <form id="tag-stats-form">
+            <div class="form-grid">
+              <label class="field wide">
+                <span>图片目录</span>
+                <div class="path-control">
+                  <input id="tag-stats-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="tag-stats-source">选择目录</button>
+                </div>
+                <small>按每个 TAG 对应的实际图片数量降序排列，同一作品的多页图片分别计数</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="tag-stats-message" role="status" aria-live="polite"></p>
+              <button class="primary-button" id="tag-stats-submit" type="submit">读取并统计</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TAG RANKING</p>
+            <h2>TAG 图片数量排行</h2>
+          </div>
+          <span class="section-caption" id="tag-stats-summary">尚未读取统计</span>
+        </div>
+        <div id="tag-stats-results" class="tag-stats-results">
+          <div class="empty-state">选择图片目录后读取 tags.json。</div>
+        </div>
       </section>
 
       <section class="page" id="page-settings">
