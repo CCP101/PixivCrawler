@@ -35,8 +35,12 @@
           <span class="nav-icon">04</span>
           <span>TAG 统计</span>
         </button>
-        <button class="nav-item" data-page="settings">
+        <button class="nav-item" data-page="similar-images">
           <span class="nav-icon">05</span>
+          <span>相似图片</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-icon">06</span>
           <span>应用设置</span>
         </button>
       </nav>
@@ -247,6 +251,64 @@
         </div>
       </section>
 
+      <section class="page" id="page-similar-images">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">SIMILAR IMAGE CHECK</p>
+              <h2>查找相似图片</h2>
+            </div>
+            <span class="light-pill">结果可整理</span>
+          </div>
+
+          <form id="similar-images-form">
+            <div class="form-grid">
+              <label class="field wide">
+                <span>图片目录</span>
+                <div class="path-control">
+                  <input id="similar-images-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="similar-images-source">选择目录</button>
+                </div>
+              </label>
+              <label class="field">
+                <span>相似阈值</span>
+                <input id="similar-images-threshold" type="number" min="0" max="64" value="6" required>
+              </label>
+            </div>
+            <label class="check-field">
+              <input id="similar-images-recursive" type="checkbox" checked>
+              <span>包含子目录</span>
+            </label>
+            <div class="task-progress similar-scan-progress hidden" id="similar-images-progress">
+              <div class="task-progress-label">
+                <span id="similar-images-progress-label">等待扫描</span>
+              </div>
+              <div class="task-progress-track" id="similar-images-progress-track"
+                   role="progressbar" aria-label="相似图片扫描进度">
+                <span class="task-progress-bar" id="similar-images-progress-bar"
+                      style="--progress: 0%"></span>
+              </div>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="similar-images-message" role="status" aria-live="polite"></p>
+              <button class="primary-button" id="similar-images-submit" type="submit">开始扫描</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SIMILAR GROUPS</p>
+            <h2>疑似重复分组</h2>
+          </div>
+          <span class="section-caption" id="similar-images-summary">尚未扫描图片</span>
+        </div>
+        <div id="similar-images-results" class="similar-images-results">
+          <div class="empty-state">选择图片目录后扫描相似图片。</div>
+        </div>
+      </section>
+
       <section class="page" id="page-settings">
         <div class="panel settings-panel">
           <div class="panel-heading">
@@ -295,6 +357,37 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <dialog class="image-preview-dialog" id="image-preview-dialog"
+          aria-labelledby="image-preview-title">
+    <div class="image-preview-shell">
+      <header class="image-preview-header">
+        <div>
+          <strong id="image-preview-title">图片预览</strong>
+          <span id="image-preview-meta"></span>
+        </div>
+        <button class="image-preview-close" id="image-preview-close"
+                type="button" aria-label="关闭预览" title="关闭预览">&times;</button>
+      </header>
+      <div class="image-preview-stage">
+        <img id="image-preview-image" alt="">
+      </div>
+      <footer class="image-preview-footer">
+        <code id="image-preview-path"></code>
+      </footer>
+    </div>
+  </dialog>
+
+  <div class="image-context-menu" id="image-context-menu" role="menu"
+       aria-label="图片文件操作" hidden>
+    <button type="button" role="menuitem" data-file-action="preview">预览</button>
+    <button type="button" role="menuitem" data-file-action="open">使用默认应用打开</button>
+    <button type="button" role="menuitem" data-file-action="reveal">在资源管理器中显示</button>
+    <button type="button" role="menuitem" data-file-action="copy-path">复制文件路径</button>
+    <div class="image-context-menu-separator" role="separator"></div>
+    <button class="destructive" type="button" role="menuitem"
+            data-file-action="trash">移到回收站</button>
   </div>
 </body>
 </html>

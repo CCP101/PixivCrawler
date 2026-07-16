@@ -1,5 +1,7 @@
 import argparse
+import json
 import os
+import sys
 from pathlib import Path
 from typing import Dict, Mapping, Optional
 
@@ -7,7 +9,11 @@ from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, USER_CONFIG
 from crawlers.bookmark_crawler import BookmarkCrawler
 from crawlers.users_crawler import UserCrawler
 from filter_by_tag import runFilter
+from similar_images import findSimilarImages
 from tag_collector import collectTagsForDirectory
+
+
+SIMILAR_IMAGES_PROGRESS_PREFIX = "[SIMILAR_IMAGES_PROGRESS] "
 
 
 def positiveInt(value: str) -> int:
@@ -15,6 +21,22 @@ def positiveInt(value: str) -> int:
     if number <= 0:
         raise argparse.ArgumentTypeError("must be a positive integer")
     return number
+
+
+def nonNegativeInt(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be a non-negative integer")
+    return number
+
+
+def printSimilarImagesProgress(event: Dict) -> None:
+    print(
+        SIMILAR_IMAGES_PROGRESS_PREFIX
+        + json.dumps(event, ensure_ascii=False),
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 def buildProxyConfig(proxy: str) -> Dict[str, str]:
@@ -70,6 +92,11 @@ def buildParser() -> argparse.ArgumentParser:
     collect_tags.add_argument("--tags-json")
     collect_tags.add_argument("--user-id", required=True)
     collect_tags.add_argument("--proxy", default="")
+
+    similar_images = subparsers.add_parser("similar-images")
+    similar_images.add_argument("--source-dir", required=True)
+    similar_images.add_argument("--threshold", type=nonNegativeInt, default=6)
+    similar_images.add_argument("--recursive", action="store_true")
     return parser
 
 
@@ -90,6 +117,16 @@ def run(argv=None, environ: Optional[Mapping[str, str]] = None,
             partial=args.partial,
             dry_run=args.dry_run,
         )
+        return 0
+
+    if args.command == "similar-images":
+        result = findSimilarImages(
+            source_dir=Path(args.source_dir),
+            threshold=args.threshold,
+            recursive=args.recursive,
+            progress_callback=printSimilarImagesProgress,
+        )
+        print(json.dumps(result, ensure_ascii=False))
         return 0
 
     environment = os.environ if environ is None else environ

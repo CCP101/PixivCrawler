@@ -13,9 +13,18 @@ contextBridge.exposeInMainWorld('pixivGui', {
   loadTagStats: (sourceDirectory) => (
     ipcRenderer.invoke('tags:stats', sourceDirectory)
   ),
+  scanSimilarImages: (input) => ipcRenderer.invoke('images:similar', input),
+  handleImageFileAction: (input) => (
+    ipcRenderer.invoke('images:file-action', input)
+  ),
   onTasksChanged: (callback) => {
     const listener = (_event, tasks) => callback(tasks);
     ipcRenderer.on('tasks:changed', listener);
     return () => ipcRenderer.removeListener('tasks:changed', listener);
+  },
+  onSimilarImagesProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('images:similar-progress', listener);
+    return () => ipcRenderer.removeListener('images:similar-progress', listener);
   },
 });

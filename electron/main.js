@@ -3,13 +3,17 @@ const { spawn } = require('node:child_process');
 const {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   safeStorage,
+  shell,
 } = require('electron');
 
 const { buildLaunch, validateTaskInput } = require('./command-builder');
+const { handleImageFileAction } = require('./image-file-actions');
 const { createSettingsStore } = require('./settings-store');
+const { scanSimilarImages } = require('./similar-images');
 const { createTaskManager } = require('./task-manager');
 const { loadTagStats } = require('./tag-stats');
 
@@ -107,6 +111,24 @@ function registerIpcHandlers() {
   ));
   ipcMain.handle('tags:stats', (_event, sourceDirectory) => (
     loadTagStats(sourceDirectory)
+  ));
+  ipcMain.handle('images:similar', (event, input) => (
+    scanSimilarImages(input, settingsStore.getRuntimeSettings(), repoRoot, {
+      onProgress: (progress) => {
+        event.sender.send('images:similar-progress', {
+          scanId: input?.scanId ?? null,
+          ...progress,
+        });
+      },
+    })
+  ));
+  ipcMain.handle('images:file-action', (_event, input) => (
+    handleImageFileAction(input, {
+      clipboard,
+      dialog,
+      parentWindow: mainWindow,
+      shell,
+    })
   ));
 }
 

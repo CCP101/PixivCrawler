@@ -2,6 +2,9 @@ import os
 import sys
 import tempfile
 import unittest
+import json
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -175,6 +178,39 @@ class CliTest(unittest.TestCase):
         collect_tags.assert_called_once_with(
             source_dir=source,
             tags_json=tags_json,
+        )
+
+    def test_run_dispatches_similar_images_as_json(self):
+        source = Path(self.tmp.name) / "images"
+        source.mkdir()
+        output = StringIO()
+        scan_result = {
+            "sourceDir": str(source),
+            "imageCount": 2,
+            "groupCount": 1,
+            "groups": [],
+        }
+
+        with redirect_stdout(output), mock.patch(
+            "cli.findSimilarImages",
+            return_value=scan_result,
+        ) as find_similar:
+            result = run([
+                "similar-images",
+                "--source-dir",
+                str(source),
+                "--threshold",
+                "5",
+                "--recursive",
+            ])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(json.loads(output.getvalue()), scan_result)
+        find_similar.assert_called_once_with(
+            source_dir=source,
+            threshold=5,
+            recursive=True,
+            progress_callback=mock.ANY,
         )
 
 

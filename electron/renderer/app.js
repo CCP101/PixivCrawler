@@ -3,6 +3,7 @@ const pageTitles = {
   filter: 'TAG 筛选',
   'collect-tags': 'TAG 补全',
   'tag-stats': 'TAG 统计',
+  'similar-images': '相似图片',
   settings: '应用设置',
 };
 
@@ -17,6 +18,11 @@ const stateLabels = {
 
 let tasks = [];
 let crawlerMode = 'bookmark';
+let activeSimilarImagesScanId = null;
+let similarImagesResult = null;
+let contextMenuImage = null;
+let contextMenuTrigger = null;
+let previewImagePath = null;
 
 function byId(id) {
   return document.getElementById(id);
@@ -35,6 +41,32 @@ function showMessage(id, message, success = false) {
   const element = byId(id);
   element.textContent = message;
   element.classList.toggle('success', success);
+}
+
+function formatBytes(value) {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return '未知大小';
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  const units = ['KB', 'MB', 'GB'];
+  let amount = bytes / 1024;
+  for (const unit of units) {
+    if (amount < 1024 || unit === units.at(-1)) {
+      return `${amount.toFixed(amount >= 100 ? 0 : 1)} ${unit}`;
+    }
+    amount /= 1024;
+  }
+  return `${bytes} B`;
+}
+
+function createScanId() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function showPage(page) {
@@ -228,6 +260,9 @@ async function loadSettings() {
   if (!byId('tag-stats-source').value) {
     byId('tag-stats-source').value = settings.storePath;
   }
+  if (!byId('similar-images-source').value) {
+    byId('similar-images-source').value = settings.storePath;
+  }
 }
 
 async function handleSettingsSubmit(event) {
@@ -248,6 +283,7 @@ async function handleSettingsSubmit(event) {
     byId('filter-source').value = saved.storePath;
     byId('collect-tags-source').value = saved.storePath;
     byId('tag-stats-source').value = saved.storePath;
+    byId('similar-images-source').value = saved.storePath;
     showMessage('settings-message', '设置已保存。', true);
   } catch (error) {
     showMessage('settings-message', error.message);
@@ -310,6 +346,346 @@ async function handleTagStatsSubmit(event) {
   } catch (error) {
     showMessage('tag-stats-message', error.message);
   } finally {
+    button.disabled = false;
+  }
+}
+
+function normalizeSimilarImageGroups(result) {
+  const groups = Array.isArray(result?.groups) ? result.groups : [];
+  return groups.map((group, index) => {
+    const images = Array.isArray(group.images) ? [...group.images] : [];
+    return {
+      id: group.id ?? index + 1,
+      count: images.length,
+      maxDistance: Number(group.maxDistance) || 0,
+      images,
+    };
+  }).filter((group) => group.images.length > 1);
+}
+
+function renderSimilarImages(result) {
+  const groups = normalizeSimilarImageGroups(result);
+  const imageCount = Number(result?.imageCount) || 0;
+  const threshold = Number(result?.threshold);
+  similarImagesResult = { ...result, groups, imageCount };
+  closeImageContextMenu();
+  const thresholdText = Number.isFinite(threshold) ? ` · 阈值 ${threshold}` : '';
+  byId('similar-images-summary').textContent = groups.length
+    ? `${imageCount} 张图片 · ${groups.length} 组疑似重复${thresholdText}`
+    : `${imageCount} 张图片 · 未发现相似分组${thresholdText}`;
+  if (!groups.length) {
+    byId('similar-images-results').innerHTML = '<div class="empty-state">没有找到超过阈值的相似图片分组。</div>';
+    return;
+  }
+  byId('similar-images-results').innerHTML = groups.map((group, groupIndex) => `
+    <article class="similar-group">
+      <div class="similar-group-header">
+        <div>
+          <h3>分组 ${escapeHtml(group.id)}</h3>
+          <p>${group.count} 张图片 · 最大距离 ${group.maxDistance}</p>
+        </div>
+      </div>
+      <div class="similar-image-grid">
+        ${group.images.map((image, imageIndex) => `
+          <figure class="similar-image-item" data-group-index="${groupIndex}"
+                  data-image-index="${imageIndex}">
+            <button class="similar-image-thumb" type="button"
+                    aria-haspopup="dialog"
+                    aria-label="预览 ${escapeHtml(image.name)}"
+                    title="预览图片">
+              <img src="${escapeHtml(image.previewUrl)}"
+                   alt="${escapeHtml(image.name)}">
+            </button>
+            <figcaption>
+              <strong title="${escapeHtml(image.name)}">${escapeHtml(image.name)}</strong>
+              <span>${escapeHtml(image.width)} × ${escapeHtml(image.height)} · ${escapeHtml(image.format)} · ${formatBytes(image.sizeBytes)}</span>
+              <span>距离代表图 ${escapeHtml(image.distanceToRepresentative)}</span>
+              <code title="${escapeHtml(image.path)}">${escapeHtml(image.path)}</code>
+            </figcaption>
+          </figure>
+        `).join('')}
+      </div>
+    </article>
+  `).join('');
+}
+
+function getSimilarImageFromItem(item) {
+  if (!item || !similarImagesResult) {
+    return null;
+  }
+  const groupIndex = Number(item.dataset.groupIndex);
+  const imageIndex = Number(item.dataset.imageIndex);
+  if (!Number.isInteger(groupIndex) || !Number.isInteger(imageIndex)) {
+    return null;
+  }
+  return similarImagesResult.groups[groupIndex]?.images[imageIndex] || null;
+}
+
+function showImagePreview(image) {
+  closeImageContextMenu();
+  const dialogElement = byId('image-preview-dialog');
+  previewImagePath = image.path;
+  byId('image-preview-title').textContent = image.name || '图片预览';
+  byId('image-preview-meta').textContent = (
+    `${image.width} × ${image.height} · ${image.format} · ${formatBytes(image.sizeBytes)}`
+  );
+  byId('image-preview-path').textContent = image.path;
+  const previewImage = byId('image-preview-image');
+  previewImage.src = image.previewUrl;
+  previewImage.alt = image.name || '图片预览';
+  if (!dialogElement.open) {
+    dialogElement.showModal();
+  }
+}
+
+function closeImagePreview() {
+  const dialogElement = byId('image-preview-dialog');
+  if (dialogElement.open) {
+    dialogElement.close();
+  }
+}
+
+function clearImagePreview() {
+  previewImagePath = null;
+  const previewImage = byId('image-preview-image');
+  previewImage.removeAttribute('src');
+  previewImage.alt = '';
+}
+
+function handleSimilarImageClick(event) {
+  const previewButton = event.target.closest('.similar-image-thumb');
+  if (!previewButton) {
+    return;
+  }
+  const image = getSimilarImageFromItem(
+    previewButton.closest('.similar-image-item'),
+  );
+  if (image) {
+    showImagePreview(image);
+  }
+}
+
+function closeImageContextMenu(restoreFocus = false) {
+  const menu = byId('image-context-menu');
+  if (!menu || menu.hidden) {
+    return;
+  }
+  const trigger = contextMenuTrigger;
+  menu.hidden = true;
+  contextMenuImage = null;
+  contextMenuTrigger = null;
+  if (restoreFocus) {
+    trigger?.focus({ preventScroll: true });
+  }
+}
+
+function showImageContextMenu(event) {
+  const item = event.target.closest('.similar-image-item');
+  if (!item) {
+    return;
+  }
+  const image = getSimilarImageFromItem(item);
+  if (!image) {
+    return;
+  }
+  event.preventDefault();
+  const menu = byId('image-context-menu');
+  const itemRect = item.getBoundingClientRect();
+  contextMenuImage = image;
+  contextMenuTrigger = item.querySelector('.similar-image-thumb');
+  menu.hidden = false;
+  menu.style.left = '0px';
+  menu.style.top = '0px';
+
+  const anchorX = event.clientX || itemRect.left + 24;
+  const anchorY = event.clientY || itemRect.top + 24;
+  const left = Math.max(
+    8,
+    Math.min(anchorX, window.innerWidth - menu.offsetWidth - 8),
+  );
+  const top = Math.max(
+    8,
+    Math.min(anchorY, window.innerHeight - menu.offsetHeight - 8),
+  );
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+}
+
+function removeSimilarImage(filePath) {
+  if (!similarImagesResult) {
+    return false;
+  }
+  let removedCount = 0;
+  const groups = similarImagesResult.groups.map((group) => {
+    const images = group.images.filter((image) => {
+      const keep = image.path !== filePath;
+      if (!keep) {
+        removedCount += 1;
+      }
+      return keep;
+    });
+    return { ...group, count: images.length, images };
+  }).filter((group) => group.images.length > 1);
+  if (!removedCount) {
+    return false;
+  }
+  if (previewImagePath === filePath) {
+    closeImagePreview();
+  }
+  renderSimilarImages({
+    ...similarImagesResult,
+    imageCount: Math.max(0, similarImagesResult.imageCount - removedCount),
+    groups,
+  });
+  return true;
+}
+
+async function handleImageContextMenuAction(event) {
+  const menuItem = event.target.closest('[data-file-action]');
+  if (!menuItem || !contextMenuImage) {
+    return;
+  }
+  const image = contextMenuImage;
+  const action = menuItem.dataset.fileAction;
+  closeImageContextMenu();
+  if (action === 'preview') {
+    showImagePreview(image);
+    return;
+  }
+
+  try {
+    const result = await window.pixivGui.handleImageFileAction({
+      action,
+      path: image.path,
+    });
+    if (action === 'trash') {
+      if (result.canceled) {
+        showMessage('similar-images-message', '已取消删除。');
+        return;
+      }
+      removeSimilarImage(image.path);
+      showMessage(
+        'similar-images-message',
+        `已将 ${image.name} 移到回收站。`,
+        true,
+      );
+    } else if (action === 'copy-path') {
+      showMessage('similar-images-message', '文件路径已复制。', true);
+    } else if (action === 'open') {
+      showMessage('similar-images-message', '已使用默认应用打开图片。', true);
+    } else if (action === 'reveal') {
+      showMessage('similar-images-message', '已在资源管理器中定位图片。', true);
+    }
+  } catch (error) {
+    showMessage('similar-images-message', error.message);
+  }
+}
+
+function handleImageContextMenuKeydown(event) {
+  const menuItems = [...event.currentTarget.querySelectorAll(
+    '[role="menuitem"]:not(:disabled)',
+  )];
+  const currentIndex = menuItems.indexOf(document.activeElement);
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeImageContextMenu(true);
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    const nextIndex = (currentIndex + direction + menuItems.length)
+      % menuItems.length;
+    menuItems[nextIndex]?.focus();
+  } else if (event.key === 'Home' || event.key === 'End') {
+    event.preventDefault();
+    menuItems[event.key === 'Home' ? 0 : menuItems.length - 1]?.focus();
+  }
+}
+
+function renderSimilarImagesProgress(progress) {
+  const wrapper = byId('similar-images-progress');
+  const labelElement = byId('similar-images-progress-label');
+  const track = byId('similar-images-progress-track');
+  const bar = byId('similar-images-progress-bar');
+  const current = Number(progress?.current);
+  const total = Number(progress?.total);
+  const hasTotal = Number.isFinite(total) && total > 0;
+  const safeCurrent = Number.isFinite(current)
+    ? Math.max(0, hasTotal ? Math.min(current, total) : current)
+    : 0;
+  const percent = hasTotal
+    ? Math.min(100, Math.max(0, Math.round((safeCurrent / total) * 100)))
+    : 0;
+  const label = progress?.label || '扫描中';
+  let detail = label;
+  if (hasTotal) {
+    detail += ` · ${safeCurrent} / ${total} · ${percent}%`;
+  }
+
+  wrapper.classList.remove('hidden');
+  wrapper.classList.toggle('indeterminate', !hasTotal);
+  labelElement.textContent = detail;
+  bar.style.setProperty('--progress', `${percent}%`);
+  if (hasTotal) {
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(percent));
+  } else {
+    track.removeAttribute('aria-valuemin');
+    track.removeAttribute('aria-valuemax');
+    track.removeAttribute('aria-valuenow');
+  }
+}
+
+function handleSimilarImagesProgress(progress) {
+  if (!progress || progress.scanId !== activeSimilarImagesScanId) {
+    return;
+  }
+  renderSimilarImagesProgress(progress);
+}
+
+async function handleSimilarImagesSubmit(event) {
+  event.preventDefault();
+  const sourceDir = byId('similar-images-source').value.trim();
+  const threshold = Number(byId('similar-images-threshold').value);
+  const button = byId('similar-images-submit');
+  const scanId = createScanId();
+  activeSimilarImagesScanId = scanId;
+  showMessage('similar-images-message', '正在扫描图片…');
+  byId('similar-images-results').innerHTML = '<div class="empty-state">正在扫描相似图片。</div>';
+  byId('similar-images-summary').textContent = '扫描进行中';
+  renderSimilarImagesProgress({
+    scanId,
+    current: 0,
+    total: 0,
+    label: '准备扫描图片',
+  });
+  button.disabled = true;
+  try {
+    const result = await window.pixivGui.scanSimilarImages({
+      scanId,
+      sourceDir,
+      threshold,
+      recursive: byId('similar-images-recursive').checked,
+    });
+    renderSimilarImages(result);
+    renderSimilarImagesProgress({
+      scanId,
+      current: 1,
+      total: 1,
+      label: '扫描完成',
+    });
+    showMessage('similar-images-message', '相似图片扫描已完成。', true);
+  } catch (error) {
+    renderSimilarImagesProgress({
+      scanId,
+      current: 0,
+      total: 0,
+      label: '扫描失败',
+    });
+    showMessage('similar-images-message', error.message);
+  } finally {
+    activeSimilarImagesScanId = null;
     button.disabled = false;
   }
 }
@@ -414,10 +790,30 @@ function bindEvents() {
   byId('filter-form').addEventListener('submit', handleFilterSubmit);
   byId('collect-tags-form').addEventListener('submit', handleCollectTagsSubmit);
   byId('tag-stats-form').addEventListener('submit', handleTagStatsSubmit);
+  byId('similar-images-form').addEventListener('submit', handleSimilarImagesSubmit);
   byId('settings-form').addEventListener('submit', handleSettingsSubmit);
   byId('crawler-task-list').addEventListener('click', handleTaskAction);
   byId('filter-task-list').addEventListener('click', handleTaskAction);
   byId('collect-tags-task-list').addEventListener('click', handleTaskAction);
+  byId('similar-images-results').addEventListener('click', handleSimilarImageClick);
+  byId('similar-images-results').addEventListener('contextmenu', showImageContextMenu);
+  byId('image-context-menu').addEventListener('click', handleImageContextMenuAction);
+  byId('image-context-menu').addEventListener('keydown', handleImageContextMenuKeydown);
+  byId('image-preview-close').addEventListener('click', closeImagePreview);
+  byId('image-preview-dialog').addEventListener('click', (event) => {
+    if (event.target === event.currentTarget) {
+      closeImagePreview();
+    }
+  });
+  byId('image-preview-dialog').addEventListener('close', clearImagePreview);
+  document.addEventListener('pointerdown', (event) => {
+    if (!byId('image-context-menu').contains(event.target)) {
+      closeImageContextMenu();
+    }
+  });
+  window.addEventListener('blur', () => closeImageContextMenu());
+  window.addEventListener('resize', () => closeImageContextMenu());
+  window.addEventListener('scroll', () => closeImageContextMenu(), true);
 }
 
 async function initialize() {
@@ -425,6 +821,7 @@ async function initialize() {
   setCrawlerMode('bookmark');
   renderTasks(await window.pixivGui.listTasks());
   window.pixivGui.onTasksChanged(renderTasks);
+  window.pixivGui.onSimilarImagesProgress(handleSimilarImagesProgress);
   try {
     await loadSettings();
   } catch (error) {
