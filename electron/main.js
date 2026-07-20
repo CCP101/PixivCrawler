@@ -11,6 +11,7 @@ const {
 } = require('electron');
 
 const { buildLaunch, validateTaskInput } = require('./command-builder');
+const { buildDirectoryDialogOptions } = require('./directory-dialog');
 const { handleImageFileAction } = require('./image-file-actions');
 const { createSettingsStore } = require('./settings-store');
 const { scanSimilarImages } = require('./similar-images');
@@ -89,10 +90,14 @@ function registerIpcHandlers() {
     validateSettingsInput(settings);
     return settingsStore.save(settings);
   });
-  ipcMain.handle('dialog:select-directory', async () => {
-    const result = await dialog.showOpenDialog(mainWindow, {
-      properties: ['openDirectory', 'createDirectory'],
-    });
+  ipcMain.handle('dialog:select-directory', async (_event, currentPath) => {
+    const result = await dialog.showOpenDialog(
+      mainWindow,
+      buildDirectoryDialogOptions(
+        currentPath,
+        app.getPath('pictures'),
+      ),
+    );
     return result.canceled ? null : result.filePaths[0];
   });
   ipcMain.handle('tasks:list', () => taskManager.snapshot());

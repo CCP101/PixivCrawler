@@ -815,9 +815,17 @@ async function handleBrowse(event) {
   if (!button) {
     return;
   }
-  const selected = await window.pixivGui.selectDirectory();
-  if (selected) {
-    byId(button.dataset.target).value = selected;
+  const target = byId(button.dataset.target);
+  button.disabled = true;
+  try {
+    const selected = await window.pixivGui.selectDirectory(
+      target.value.trim(),
+    );
+    if (selected) {
+      target.value = selected;
+    }
+  } finally {
+    button.disabled = false;
   }
 }
 

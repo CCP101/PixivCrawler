@@ -4,7 +4,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('pixivGui', {
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
-  selectDirectory: () => ipcRenderer.invoke('dialog:select-directory'),
+  selectDirectory: (currentPath) => (
+    ipcRenderer.invoke('dialog:select-directory', currentPath)
+  ),
   listTasks: () => ipcRenderer.invoke('tasks:list'),
   createTask: (task) => ipcRenderer.invoke('tasks:create', task),
   cancelTask: (taskId) => ipcRenderer.invoke('tasks:cancel', taskId),
