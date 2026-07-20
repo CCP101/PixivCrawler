@@ -534,11 +534,19 @@ select:focus {
 }
 
 .similar-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
   padding: 18px;
   border: 1px solid #dce5ef;
   border-radius: 15px;
   background: rgba(255, 255, 255, 0.95);
   box-shadow: 0 7px 24px rgba(39, 67, 103, 0.05);
+}
+
+.similar-results-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 18px;
 }
 
 .similar-group-header {

@@ -220,6 +220,7 @@ python pixiv_crawler/cli.py collect-tags --source-dir images --tags-json images/
 - 下载当前账号的公开收藏
 - 下载指定画师的作品
 - 按 TAG 精确或模糊筛选已下载图片
+- 查找并预览相似图片，不会自动移动或删除文件
 - 最多同时运行 3 个爬虫任务，其余任务自动排队
 - 独立查看、停止或移除每个任务
 
@@ -233,6 +234,9 @@ npm start
 首次使用时，在“应用设置”中填写 Pixiv 用户 UID、Cookie、代理、图片保存目录和 Python 命令。Cookie 使用 Electron `safeStorage` 调用 Windows 系统加密后保存，不会写回 `pixiv_crawler/config.py`。
 
 应用仅保存设置。任务记录与日志只保留在本次运行中，关闭应用时会终止仍在运行的 Python 子进程。
+
+相似图片首次扫描会在所选目录生成`.pixivcrawler-image-fingerprints.sqlite3`指纹缓存。后续扫描会复用大小、修改时间和算法版本均未变化的图片记录，只重新读取新增或已修改图片；删除该缓存文件即可强制重建全部指纹。
+大目录扫描会限制进度刷新频率，并分批展示相似图片结果，避免缓存全命中时大量消息和缩略图同时阻塞界面。
 
 ### 8. 注意事项 :warning:
 

@@ -3,10 +3,17 @@ from itertools import combinations
 from pathlib import Path
 import re
 import sys
+import time
 from typing import Callable, Dict, Iterable, List, Optional
 
 import numpy as np
 from PIL import Image, ImageOps
+
+from image_fingerprint_cache import (
+    CACHE_FILENAME,
+    ImageFingerprintCache,
+    openImageFingerprintCache,
+)
 
 
 IMAGE_EXTENSIONS = {
@@ -20,6 +27,8 @@ IMAGE_EXTENSIONS = {
 HASH_BITS = 64
 PHASH_SIZE = 32
 PHASH_LOW_FREQ_SIZE = 8
+FINGERPRINT_ALGORITHM_VERSION = "phash-dct32-low8-v1"
+PROGRESS_MIN_INTERVAL_SECONDS = 0.1
 RESAMPLE_LANCZOS = getattr(Image, "Resampling", Image).LANCZOS
 PIXIV_PAGE_PATTERN = re.compile(r"^(?P<artwork_id>\d+)_p(?P<page>\d+)$")
 
@@ -37,6 +46,40 @@ def _dctMatrix(size: int) -> np.ndarray:
 
 DCT_MATRIX = _dctMatrix(PHASH_SIZE)
 ProgressCallback = Callable[[Dict], None]
+ProgressClock = Callable[[], float]
+
+
+class ProgressReporter:
+    def __init__(
+            self,
+            callback: Optional[ProgressCallback],
+            min_interval: float = PROGRESS_MIN_INTERVAL_SECONDS,
+            clock: ProgressClock = time.monotonic) -> None:
+        self.callback = callback
+        self.min_interval = min_interval
+        self.clock = clock
+        self.last_reported_at: Optional[float] = None
+
+    def report(self, event: Dict) -> None:
+        if self.callback is None:
+            return
+        current = event.get("current")
+        total = event.get("total")
+        force = (
+            not isinstance(current, (int, float))
+            or not isinstance(total, (int, float))
+            or current <= 0
+            or total <= 0
+            or current >= total
+        )
+        now = self.clock()
+        if (
+            force
+            or self.last_reported_at is None
+            or now - self.last_reported_at >= self.min_interval
+        ):
+            self.callback(event)
+            self.last_reported_at = now
 
 
 @dataclass
@@ -160,6 +203,22 @@ def loadImageRecord(path: Path) -> Optional[ImageRecord]:
         return None
 
 
+def cachedImageRecord(path: Path, cache: ImageFingerprintCache,
+                      size_bytes: int,
+                      modified_ns: int) -> Optional[ImageRecord]:
+    cached = cache.get(path, size_bytes, modified_ns)
+    if cached is None:
+        return None
+    return ImageRecord(
+        path=path.resolve(),
+        hash_value=cached.hash_value,
+        width=cached.width,
+        height=cached.height,
+        image_format=cached.image_format,
+        size_bytes=cached.size_bytes,
+    )
+
+
 def imageRecordToDict(record: ImageRecord, representative: ImageRecord) -> Dict:
     return {
         "path": str(record.path),
@@ -263,39 +322,96 @@ def findSimilarImages(source_dir: Path, threshold: int = 6,
         raise ValueError("threshold must be between 0 and 64")
 
     image_paths = list(iterImagePaths(source_dir, recursive=recursive))
-    if progress_callback is not None:
-        progress_callback({
-            "phase": "hashing",
-            "current": 0,
-            "total": len(image_paths),
-            "label": "准备计算图片指纹",
-        })
+    progress = ProgressReporter(progress_callback)
+    progress.report({
+        "phase": "hashing",
+        "current": 0,
+        "total": len(image_paths),
+        "label": "准备读取图片指纹缓存",
+    })
 
+    cache = openImageFingerprintCache(
+        source_dir,
+        FINGERPRINT_ALGORITHM_VERSION,
+    )
     records = []
-    for index, path in enumerate(image_paths, 1):
-        record = loadImageRecord(path)
-        if record is not None:
-            records.append(record)
-        if progress_callback is not None:
-            progress_callback({
+    cached_image_count = 0
+    scanned_image_count = 0
+    try:
+        if cache is not None:
+            cache.pruneMissing(image_paths, recursive)
+        for index, path in enumerate(image_paths, 1):
+            record = None
+            initial_stat = None
+            try:
+                initial_stat = path.stat()
+            except OSError as exc:
+                print(f"skipped image {path}: {exc}", file=sys.stderr)
+
+            if cache is not None and initial_stat is not None:
+                record = cachedImageRecord(
+                    path,
+                    cache,
+                    initial_stat.st_size,
+                    initial_stat.st_mtime_ns,
+                )
+            cache_hit = record is not None
+            if cache_hit:
+                cached_image_count += 1
+            elif initial_stat is not None:
+                record = loadImageRecord(path)
+                if record is not None:
+                    scanned_image_count += 1
+                if record is not None and cache is not None:
+                    try:
+                        final_stat = path.stat()
+                    except OSError:
+                        final_stat = None
+                    if (
+                        final_stat is not None
+                        and final_stat.st_size == initial_stat.st_size
+                        and final_stat.st_mtime_ns == initial_stat.st_mtime_ns
+                    ):
+                        cache.put(
+                            path=path,
+                            size_bytes=final_stat.st_size,
+                            modified_ns=final_stat.st_mtime_ns,
+                            hash_value=record.hash_value,
+                            width=record.width,
+                            height=record.height,
+                            image_format=record.image_format,
+                        )
+                    else:
+                        cache.discard(path)
+                elif cache is not None:
+                    cache.discard(path)
+            if record is not None:
+                records.append(record)
+            progress.report({
                 "phase": "hashing",
                 "current": index,
                 "total": len(image_paths),
-                "label": "计算图片指纹",
+                "label": (
+                    "复用已缓存图片指纹"
+                    if cache_hit else "计算图片指纹"
+                ),
                 "path": str(path),
+                "cached": cache_hit,
             })
+    finally:
+        if cache is not None:
+            cache.close()
 
-    if progress_callback is not None:
-        progress_callback({
-            "phase": "grouping",
-            "current": 0,
-            "total": len(records),
-            "label": "准备匹配相似图片",
-        })
+    progress.report({
+        "phase": "grouping",
+        "current": 0,
+        "total": len(records),
+        "label": "准备匹配相似图片",
+    })
     groups = [
         summarizeGroup(records, indexes, group_id)
         for group_id, indexes in enumerate(
-            groupRecords(records, threshold, progress_callback),
+            groupRecords(records, threshold, progress.report),
             1,
         )
     ]
@@ -308,6 +424,10 @@ def findSimilarImages(source_dir: Path, threshold: int = 6,
         "recursive": recursive,
         "threshold": threshold,
         "imageCount": len(records),
+        "cachedImageCount": cached_image_count,
+        "scannedImageCount": scanned_image_count,
+        "cachePath": str(source_dir / CACHE_FILENAME),
+        "cacheEnabled": cache is not None,
         "groupCount": len(groups),
         "groups": groups,
     }

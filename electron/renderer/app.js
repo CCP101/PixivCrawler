@@ -20,6 +20,7 @@ let tasks = [];
 let crawlerMode = 'bookmark';
 let activeSimilarImagesScanId = null;
 let similarImagesResult = null;
+let similarImagesVisibleLimit = window.similarImagesView.DEFAULT_RENDER_LIMIT;
 let contextMenuImage = null;
 let contextMenuTrigger = null;
 let previewImagePath = null;
@@ -366,34 +367,52 @@ function normalizeSimilarImageGroups(result) {
 function renderSimilarImages(result) {
   const groups = normalizeSimilarImageGroups(result);
   const imageCount = Number(result?.imageCount) || 0;
-  const threshold = Number(result?.threshold);
   similarImagesResult = { ...result, groups, imageCount };
+  similarImagesVisibleLimit = window.similarImagesView.DEFAULT_RENDER_LIMIT;
+  renderVisibleSimilarImages();
+}
+
+function renderVisibleSimilarImages() {
+  const result = similarImagesResult;
+  const groups = Array.isArray(result?.groups) ? result.groups : [];
+  const imageCount = Number(result?.imageCount) || 0;
+  const cachedImageCount = Number(result?.cachedImageCount) || 0;
+  const scannedImageCount = Number(result?.scannedImageCount) || 0;
+  const threshold = Number(result?.threshold);
   closeImageContextMenu();
+  const cacheText = ` · 缓存复用 ${cachedImageCount} · 新计算 ${scannedImageCount}`;
   const thresholdText = Number.isFinite(threshold) ? ` · 阈值 ${threshold}` : '';
   byId('similar-images-summary').textContent = groups.length
-    ? `${imageCount} 张图片 · ${groups.length} 组疑似重复${thresholdText}`
-    : `${imageCount} 张图片 · 未发现相似分组${thresholdText}`;
+    ? `${imageCount} 张图片 · ${groups.length} 组疑似重复${cacheText}${thresholdText}`
+    : `${imageCount} 张图片 · 未发现相似分组${cacheText}${thresholdText}`;
   if (!groups.length) {
     byId('similar-images-results').innerHTML = '<div class="empty-state">没有找到超过阈值的相似图片分组。</div>';
     return;
   }
-  byId('similar-images-results').innerHTML = groups.map((group, groupIndex) => `
+  const visible = window.similarImagesView.buildVisibleGroups(
+    groups,
+    similarImagesVisibleLimit,
+  );
+  const groupsHtml = visible.visibleGroups.map((entry) => `
     <article class="similar-group">
       <div class="similar-group-header">
         <div>
-          <h3>分组 ${escapeHtml(group.id)}</h3>
-          <p>${group.count} 张图片 · 最大距离 ${group.maxDistance}</p>
+          <h3>分组 ${escapeHtml(entry.group.id)}</h3>
+          <p>${entry.group.count} 张图片 · 最大距离 ${entry.group.maxDistance}${entry.hiddenImageCount
+            ? ` · 本批显示 ${entry.images.length} 张`
+            : ''}</p>
         </div>
       </div>
       <div class="similar-image-grid">
-        ${group.images.map((image, imageIndex) => `
-          <figure class="similar-image-item" data-group-index="${groupIndex}"
+        ${entry.images.map(({ image, imageIndex }) => `
+          <figure class="similar-image-item" data-group-index="${entry.groupIndex}"
                   data-image-index="${imageIndex}">
             <button class="similar-image-thumb" type="button"
                     aria-haspopup="dialog"
                     aria-label="预览 ${escapeHtml(image.name)}"
                     title="预览图片">
               <img src="${escapeHtml(image.previewUrl)}"
+                   loading="lazy" decoding="async"
                    alt="${escapeHtml(image.name)}">
             </button>
             <figcaption>
@@ -407,6 +426,18 @@ function renderSimilarImages(result) {
       </div>
     </article>
   `).join('');
+  const moreHtml = visible.hiddenImageCount > 0 ? `
+    <div class="similar-results-more">
+      <button class="secondary-button" type="button"
+              data-action="show-more-similar-images">
+        继续显示 ${Math.min(
+          window.similarImagesView.DEFAULT_RENDER_LIMIT,
+          visible.hiddenImageCount,
+        )} 张（剩余 ${visible.hiddenImageCount} 张）
+      </button>
+    </div>
+  ` : '';
+  byId('similar-images-results').innerHTML = groupsHtml + moreHtml;
 }
 
 function getSimilarImageFromItem(item) {
@@ -453,6 +484,14 @@ function clearImagePreview() {
 }
 
 function handleSimilarImageClick(event) {
+  const showMoreButton = event.target.closest(
+    '[data-action="show-more-similar-images"]',
+  );
+  if (showMoreButton) {
+    similarImagesVisibleLimit += window.similarImagesView.DEFAULT_RENDER_LIMIT;
+    renderVisibleSimilarImages();
+    return;
+  }
   const previewButton = event.target.closest('.similar-image-thumb');
   if (!previewButton) {
     return;
@@ -675,7 +714,13 @@ async function handleSimilarImagesSubmit(event) {
       total: 1,
       label: '扫描完成',
     });
-    showMessage('similar-images-message', '相似图片扫描已完成。', true);
+    const cachedImageCount = Number(result?.cachedImageCount) || 0;
+    const scannedImageCount = Number(result?.scannedImageCount) || 0;
+    showMessage(
+      'similar-images-message',
+      `相似图片扫描已完成：缓存复用 ${cachedImageCount} 张，新计算 ${scannedImageCount} 张。`,
+      true,
+    );
   } catch (error) {
     renderSimilarImagesProgress({
       scanId,
