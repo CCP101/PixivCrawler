@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 
 function isPathInside(parent, child) {
@@ -129,9 +130,65 @@ async function loadTagStats(sourceDirectory) {
     }
   }
   return {
+    sourceDirectory: directory,
     sourcePath: file,
     ...calculateTagStats(document, imageCounts),
   };
 }
 
-module.exports = { calculateTagStats, loadTagStats };
+async function loadTagImages(sourceDirectory, requestedTag) {
+  const tag = tagName(requestedTag);
+  if (!tag) {
+    throw new Error('TAG is required');
+  }
+
+  const stats = await loadTagStats(sourceDirectory);
+  let document;
+  try {
+    document = JSON.parse(await fs.readFile(stats.sourcePath, 'utf8'));
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error(`tags.json contains invalid JSON: ${stats.sourcePath}`, {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+
+  const artworkIds = new Set(
+    artworkRecords(document)
+      .filter((record) => record.tags.includes(tag))
+      .map((record) => String(record.id)),
+  );
+  const imagePattern = /^(\d+)_p\d+\.(?:jpe?g|png|gif|webp)$/i;
+  const images = [];
+  for (const entry of await fs.readdir(stats.sourceDirectory, { withFileTypes: true })) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    const match = imagePattern.exec(entry.name);
+    if (!match || !artworkIds.has(match[1])) {
+      continue;
+    }
+    const filePath = path.join(stats.sourceDirectory, entry.name);
+    images.push({
+      name: entry.name,
+      path: filePath,
+      previewUrl: pathToFileURL(filePath).href,
+    });
+  }
+  images.sort((left, right) => left.name.localeCompare(
+    right.name,
+    undefined,
+    { numeric: true, sensitivity: 'base' },
+  ));
+  return {
+    sourceDirectory: stats.sourceDirectory,
+    tag,
+    artworkCount: artworkIds.size,
+    imageCount: images.length,
+    images,
+  };
+}
+
+module.exports = { calculateTagStats, loadTagImages, loadTagStats };

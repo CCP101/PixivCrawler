@@ -16,7 +16,7 @@ const { handleImageFileAction } = require('./image-file-actions');
 const { createSettingsStore } = require('./settings-store');
 const { scanSimilarImages } = require('./similar-images');
 const { createTaskManager } = require('./task-manager');
-const { loadTagStats } = require('./tag-stats');
+const { loadTagImages, loadTagStats } = require('./tag-stats');
 
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -24,6 +24,7 @@ let mainWindow;
 let settingsStore;
 let taskManager;
 let allowQuit = false;
+const tagGalleryWindows = new Set();
 
 function sendTasks(tasks) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -117,6 +118,42 @@ function registerIpcHandlers() {
   ipcMain.handle('tags:stats', (_event, sourceDirectory) => (
     loadTagStats(sourceDirectory)
   ));
+  ipcMain.handle('tags:open-gallery', async (event, input) => {
+    const gallery = await loadTagImages(
+      input?.sourceDirectory,
+      input?.tag,
+    );
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    const galleryWindow = new BrowserWindow({
+      width: 1180,
+      height: 820,
+      minWidth: 760,
+      minHeight: 560,
+      parent: parentWindow && !parentWindow.isDestroyed()
+        ? parentWindow
+        : undefined,
+      title: `${gallery.tag} · TAG 图片`,
+      backgroundColor: '#eaf0f7',
+      webPreferences: {
+        preload: path.join(__dirname, 'tag-gallery-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    tagGalleryWindows.add(galleryWindow);
+    galleryWindow.once('closed', () => tagGalleryWindows.delete(galleryWindow));
+    galleryWindow.webContents.once('did-finish-load', () => {
+      if (!galleryWindow.isDestroyed()) {
+        galleryWindow.webContents.send('tag-gallery:data', gallery);
+      }
+    });
+    await galleryWindow.loadFile(path.join(
+      __dirname,
+      'renderer',
+      'tag-gallery.html',
+    ));
+    return { imageCount: gallery.imageCount };
+  });
   ipcMain.handle('images:similar', (event, input) => (
     scanSimilarImages(input, settingsStore.getRuntimeSettings(), repoRoot, {
       onProgress: (progress) => {

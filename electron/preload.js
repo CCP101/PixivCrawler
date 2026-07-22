@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('pixivGui', {
   loadTagStats: (sourceDirectory) => (
     ipcRenderer.invoke('tags:stats', sourceDirectory)
   ),
+  openTagGallery: (input) => ipcRenderer.invoke('tags:open-gallery', input),
   scanSimilarImages: (input) => ipcRenderer.invoke('images:similar', input),
   handleImageFileAction: (input) => (
     ipcRenderer.invoke('images:file-action', input)

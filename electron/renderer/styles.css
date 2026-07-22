@@ -867,6 +867,40 @@ select:focus {
   font-weight: 650;
 }
 
+.tag-stats-tag-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #1f67ad;
+  font-weight: 650;
+  text-align: left;
+}
+
+.tag-stats-tag-button span {
+  color: #7892b1;
+  font-size: 10px;
+}
+
+.tag-stats-tag-button:hover {
+  background: #e8f2fd;
+  color: #174f86;
+}
+
+.tag-stats-tag-button:focus-visible {
+  outline: 2px solid rgba(39, 124, 216, 0.65);
+  outline-offset: 2px;
+}
+
+.tag-stats-tag-button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .tag-stats-table tbody tr:last-child > * {
   border-bottom: 0;
 }

@@ -24,6 +24,7 @@ let similarImagesVisibleLimit = window.similarImagesView.DEFAULT_RENDER_LIMIT;
 let contextMenuImage = null;
 let contextMenuTrigger = null;
 let previewImagePath = null;
+let tagStatsSourceDirectory = null;
 
 function byId(id) {
   return document.getElementById(id);
@@ -328,7 +329,7 @@ function renderTagStats(result) {
         <caption class="visually-hidden">TAG 对应图片数量，按图片数量降序排列</caption>
         <thead><tr><th scope="col">排名</th><th scope="col">TAG</th><th scope="col">图片数量</th>${showArtworkCount ? '<th scope="col">作品数量</th>' : ''}</tr></thead>
         <tbody>${entries.map((entry, index) => `
-          <tr><td>${index + 1}</td><th scope="row">${escapeHtml(entry.tag)}</th><td class="numeric-cell">${entry.count}</td>${showArtworkCount ? `<td class="numeric-cell">${entry.artworkCount ?? '—'}</td>` : ''}</tr>
+          <tr><td>${index + 1}</td><th scope="row"><button class="tag-stats-tag-button" type="button" data-tag="${escapeHtml(entry.tag)}" aria-label="在新窗口查看 TAG ${escapeHtml(entry.tag)} 的 ${entry.count} 张图片" title="在新窗口查看全部图片">${escapeHtml(entry.tag)}<span aria-hidden="true">↗</span></button></th><td class="numeric-cell">${entry.count}</td>${showArtworkCount ? `<td class="numeric-cell">${entry.artworkCount ?? '—'}</td>` : ''}</tr>
         `).join('')}</tbody>
       </table>
     </div>`;
@@ -342,8 +343,34 @@ async function handleTagStatsSubmit(event) {
   button.disabled = true;
   try {
     const result = await window.pixivGui.loadTagStats(sourceDir);
+    tagStatsSourceDirectory = result.sourceDirectory || sourceDir;
     renderTagStats(result);
     showMessage('tag-stats-message', 'TAG 统计已更新。', true);
+  } catch (error) {
+    showMessage('tag-stats-message', error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function handleTagStatsClick(event) {
+  const button = event.target.closest('.tag-stats-tag-button');
+  if (!button || !tagStatsSourceDirectory) {
+    return;
+  }
+  button.disabled = true;
+  const tag = button.dataset.tag;
+  showMessage('tag-stats-message', `正在打开“${tag}”图片窗口…`);
+  try {
+    const result = await window.pixivGui.openTagGallery({
+      sourceDirectory: tagStatsSourceDirectory,
+      tag,
+    });
+    showMessage(
+      'tag-stats-message',
+      `已在新窗口打开“${tag}”的 ${result.imageCount} 张图片。`,
+      true,
+    );
   } catch (error) {
     showMessage('tag-stats-message', error.message);
   } finally {
@@ -848,6 +875,7 @@ function bindEvents() {
   byId('crawler-task-list').addEventListener('click', handleTaskAction);
   byId('filter-task-list').addEventListener('click', handleTaskAction);
   byId('collect-tags-task-list').addEventListener('click', handleTaskAction);
+  byId('tag-stats-results').addEventListener('click', handleTagStatsClick);
   byId('similar-images-results').addEventListener('click', handleSimilarImageClick);
   byId('similar-images-results').addEventListener('contextmenu', showImageContextMenu);
   byId('image-context-menu').addEventListener('click', handleImageContextMenuAction);

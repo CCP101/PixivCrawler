@@ -4,7 +4,11 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const { calculateTagStats, loadTagStats } = require('../tag-stats');
+const {
+  calculateTagStats,
+  loadTagImages,
+  loadTagStats,
+} = require('../tag-stats');
 
 
 test('counts image pages and each tag once per artwork', () => {
@@ -68,6 +72,42 @@ test('reports missing and invalid tags.json', async (t) => {
   await assert.rejects(loadTagStats(directory), /tags\.json does not exist/);
   fs.writeFileSync(path.join(directory, 'tags.json'), '{bad json');
   await assert.rejects(loadTagStats(directory), /invalid JSON/);
+});
+
+test('loads every local image for an exact TAG match', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tag-images-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(directory, 'tags.json'), JSON.stringify({
+    10: ['猫', 'cat'],
+    2: ['猫'],
+    30: ['猫耳'],
+  }));
+  for (const name of [
+    '10_p1.png',
+    '2_p0.jpg',
+    '10_p0.webp',
+    '30_p0.png',
+    '10_note.txt',
+  ]) {
+    fs.writeFileSync(path.join(directory, name), '');
+  }
+
+  const result = await loadTagImages(directory, '猫');
+
+  assert.equal(result.sourceDirectory, directory);
+  assert.equal(result.tag, '猫');
+  assert.equal(result.artworkCount, 2);
+  assert.equal(result.imageCount, 3);
+  assert.deepEqual(result.images.map((image) => image.name), [
+    '2_p0.jpg',
+    '10_p0.webp',
+    '10_p1.png',
+  ]);
+  assert.equal(result.images.every((image) => image.previewUrl.startsWith('file:')), true);
+});
+
+test('rejects an empty TAG gallery request', async () => {
+  await assert.rejects(loadTagImages('D:\\images', '  '), /TAG is required/);
 });
 
 test('rejects unsupported top-level values', () => {
