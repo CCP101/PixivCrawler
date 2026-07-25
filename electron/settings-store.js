@@ -7,20 +7,31 @@ const DEFAULTS = Object.freeze({
   proxy: '',
   storePath: 'images',
   pythonCommand: 'python',
+  metadataDb: '',
 });
 
-function normalizeSettings(settings) {
+function normalizeSettings(settings, defaults = DEFAULTS) {
   return {
     userId: String(settings.userId ?? '').trim(),
     proxy: String(settings.proxy ?? '').trim(),
-    storePath: String(settings.storePath ?? DEFAULTS.storePath).trim(),
+    storePath: String(settings.storePath ?? defaults.storePath).trim(),
     pythonCommand: String(
-      settings.pythonCommand ?? DEFAULTS.pythonCommand,
+      settings.pythonCommand ?? defaults.pythonCommand,
+    ).trim(),
+    metadataDb: String(
+      settings.metadataDb ?? defaults.metadataDb,
     ).trim(),
   };
 }
 
-function createSettingsStore({ filePath, crypto }) {
+function createSettingsStore({ filePath, crypto, defaultMetadataDb }) {
+  const defaults = {
+    ...DEFAULTS,
+    metadataDb: String(
+      defaultMetadataDb
+      ?? path.join(path.dirname(filePath), 'pixiv-metadata.sqlite3'),
+    ),
+  };
   function readStored() {
     if (!fs.existsSync(filePath)) {
       return {};
@@ -37,7 +48,8 @@ function createSettingsStore({ filePath, crypto }) {
     const stored = readStored();
     return {
       ...DEFAULTS,
-      ...normalizeSettings(stored),
+      ...defaults,
+      ...normalizeSettings(stored, defaults),
       hasCookie: Boolean(stored.encryptedCookie),
     };
   }
@@ -45,7 +57,7 @@ function createSettingsStore({ filePath, crypto }) {
   function save(settings) {
     const stored = readStored();
     const next = {
-      ...normalizeSettings(settings),
+      ...normalizeSettings(settings, defaults),
     };
     const cookie = String(settings.cookie ?? '');
 
@@ -66,7 +78,8 @@ function createSettingsStore({ filePath, crypto }) {
     const stored = readStored();
     const settings = {
       ...DEFAULTS,
-      ...normalizeSettings(stored),
+      ...defaults,
+      ...normalizeSettings(stored, defaults),
       cookie: '',
     };
     if (stored.encryptedCookie) {

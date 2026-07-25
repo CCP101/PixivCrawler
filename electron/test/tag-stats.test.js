@@ -106,6 +106,39 @@ test('loads every local image for an exact TAG match', async (t) => {
   assert.equal(result.images.every((image) => image.previewUrl.startsWith('file:')), true);
 });
 
+test('keeps TAG statistics after images move without tags.json', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tag-metadata-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, 'source');
+  const destination = path.join(root, 'destination');
+  const metadataDb = path.join(root, 'pixiv-metadata.sqlite3');
+  fs.mkdirSync(source);
+  fs.mkdirSync(destination);
+  fs.writeFileSync(path.join(source, 'tags.json'), JSON.stringify({
+    100: ['cat'],
+  }));
+  fs.writeFileSync(path.join(source, '100_p0.jpg'), '');
+
+  const imported = await loadTagStats(source, metadataDb);
+  assert.equal(imported.totalImages, 1);
+  assert.deepEqual(imported.stats, [
+    { tag: 'cat', count: 1, artworkCount: 1 },
+  ]);
+
+  fs.renameSync(
+    path.join(source, '100_p0.jpg'),
+    path.join(destination, '100_p0.jpg'),
+  );
+  const moved = await loadTagStats(destination, metadataDb);
+  assert.equal(moved.sourcePath, metadataDb);
+  assert.deepEqual(moved.stats, [
+    { tag: 'cat', count: 1, artworkCount: 1 },
+  ]);
+
+  const gallery = await loadTagImages(destination, 'cat', metadataDb);
+  assert.deepEqual(gallery.images.map((image) => image.name), ['100_p0.jpg']);
+});
+
 test('rejects an empty TAG gallery request', async () => {
   await assert.rejects(loadTagImages('D:\\images', '  '), /TAG is required/);
 });

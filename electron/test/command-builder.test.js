@@ -13,6 +13,7 @@ const runtimeSettings = {
   proxy: '127.0.0.1:1080',
   storePath: 'D:\\images',
   pythonCommand: 'python',
+  metadataDb: 'D:\\app-data\\pixiv-metadata.sqlite3',
 };
 const repoRoot = path.resolve(__dirname, '..', '..');
 
@@ -24,17 +25,19 @@ test('builds bookmark launch and keeps cookie out of arguments', () => {
   }, runtimeSettings, repoRoot);
 
   assert.equal(launch.command, 'python');
-  assert.deepEqual(launch.args.slice(-10), [
+  assert.deepEqual(launch.args.slice(2), [
     'bookmark',
     '--user-id', '42',
     '--store-path', 'D:\\images',
     '--capacity-mb', '200',
+    '--metadata-db', runtimeSettings.metadataDb,
     '--proxy', '127.0.0.1:1080',
     '--max-images', '20',
-  ].slice(-10));
+  ]);
   assert.equal(launch.args.includes('secret-cookie'), false);
   assert.equal(launch.env.PIXIV_COOKIE, 'secret-cookie');
   assert.equal(launch.env.PYTHONUTF8, '1');
+  assert.equal(launch.args.includes(runtimeSettings.metadataDb), true);
 });
 
 test('builds artist launch with artist id', () => {
@@ -69,6 +72,7 @@ test('builds tag filter launch without cookie', (t) => {
   assert.equal(Object.hasOwn(launch.env, 'PIXIV_COOKIE'), false);
   assert.equal(launch.args.includes('--partial'), true);
   assert.equal(launch.args.includes('--dry-run'), true);
+  assert.equal(launch.args.includes(runtimeSettings.metadataDb), true);
 });
 
 test('builds local tag collection launch with crawler credentials', (t) => {
@@ -85,6 +89,7 @@ test('builds local tag collection launch with crawler credentials', (t) => {
     'collect-tags',
     '--source-dir', sourceDir,
     '--user-id', '42',
+    '--metadata-db', runtimeSettings.metadataDb,
     '--proxy', '127.0.0.1:1080',
   ]);
   assert.equal(launch.args.includes('secret-cookie'), false);
@@ -108,7 +113,7 @@ test('rejects missing crawler settings and invalid numbers', () => {
   );
 });
 
-test('rejects tag filter source without tags index', (t) => {
+test('rejects tag filter source without tags index or metadata database', (t) => {
   const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixiv-filter-'));
   t.after(() => fs.rmSync(sourceDir, { recursive: true, force: true }));
 
@@ -121,7 +126,7 @@ test('rejects tag filter source without tags index', (t) => {
         outputDir: path.join(sourceDir, 'selected'),
       },
     }, runtimeSettings),
-    /tags\.json/,
+    /TAG metadata does not exist/,
   );
 });
 

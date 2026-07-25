@@ -69,13 +69,14 @@ test('preserves encrypted cookie when save receives an empty cookie', (t) => {
 });
 
 test('uses defaults when no settings file exists', (t) => {
-  const { store } = createFixture(t);
+  const { filePath, store } = createFixture(t);
 
   assert.deepEqual(store.load(), {
     userId: '',
     proxy: '',
     storePath: 'images',
     pythonCommand: 'python',
+    metadataDb: path.join(path.dirname(filePath), 'pixiv-metadata.sqlite3'),
     hasCookie: false,
   });
 });

@@ -1,16 +1,36 @@
 import argparse
-import json
+import re
 import shutil
 from pathlib import Path
-from typing import Dict, Iterable, List, Set
+from typing import Dict, Iterable, List, Optional, Set
+
+from tag_metadata_store import (TagMetadataStore, defaultMetadataDbPath,
+                                loadJsonRecords)
 
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+PIXIV_IMAGE_RE = re.compile(
+    r"^(?P<illust_id>\d+)_p\d+\.(?:jpg|jpeg|png|gif|webp)$",
+    re.IGNORECASE,
+)
 
 
-def loadTags(tags_json: Path) -> Dict[str, List[str]]:
-    with open(tags_json, encoding="utf-8") as f:
-        return json.load(f)
+def loadTags(tags_json: Path, metadata_db: Optional[Path] = None,
+             illust_ids: Optional[Iterable[str]] = None) \
+        -> Dict[str, List[str]]:
+    if metadata_db is None:
+        if not tags_json.exists():
+            raise FileNotFoundError(f"TAG index does not exist: {tags_json}")
+        return loadJsonRecords(tags_json)
+
+    with TagMetadataStore(metadata_db) as metadata:
+        if tags_json.exists():
+            metadata.importJson(tags_json)
+        requested_ids = set(map(str, illust_ids)) \
+            if illust_ids is not None else set(
+                loadJsonRecords(tags_json) if tags_json.exists() else {}
+            )
+        return metadata.loadTags(requested_ids)
 
 
 def normalizeTag(tag: str, case_sensitive: bool) -> str:
@@ -67,8 +87,15 @@ def moveImages(image_paths: Iterable[Path], output_dir: Path,
 
 def runFilter(tag: str, source_dir: Path, output_dir: Path, tags_json: Path,
               case_sensitive: bool = False, partial: bool = False,
-              dry_run: bool = False):
-    tags = loadTags(tags_json)
+              dry_run: bool = False,
+              metadata_db: Optional[Path] = None):
+    local_ids = set()
+    for image_path in source_dir.iterdir():
+        match = PIXIV_IMAGE_RE.match(image_path.name) \
+            if image_path.is_file() else None
+        if match:
+            local_ids.add(match.group("illust_id"))
+    tags = loadTags(tags_json, metadata_db, local_ids)
     illust_ids = findIllustIds(tags, tag, case_sensitive, partial)
     image_paths = list(iterImages(source_dir, illust_ids))
     moved = moveImages(image_paths, output_dir, dry_run)
@@ -80,7 +107,7 @@ def runFilter(tag: str, source_dir: Path, output_dir: Path, tags_json: Path,
 
 def buildParser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Move downloaded Pixiv images matching a tag in tags.json.")
+        description="Move downloaded Pixiv images matching TAG metadata.")
     parser.add_argument("tag", help="tag to match, for example cat or 猫")
     parser.add_argument(
         "-s", "--source-dir", default="images",
@@ -91,6 +118,9 @@ def buildParser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-j", "--tags-json",
         help="path to tags.json, default: <source-dir>/tags.json")
+    parser.add_argument(
+        "--metadata-db",
+        help="central TAG metadata SQLite database")
     parser.add_argument(
         "--partial", action="store_true",
         help="match when the input tag is contained in a saved tag")
@@ -110,7 +140,9 @@ def main() -> int:
     tags_json = Path(args.tags_json) if args.tags_json else source_dir / "tags.json"
     runFilter(
         args.tag, source_dir, output_dir, tags_json,
-        args.case_sensitive, args.partial, args.dry_run)
+        args.case_sensitive, args.partial, args.dry_run,
+        Path(args.metadata_db) if args.metadata_db
+        else defaultMetadataDbPath())
     return 0
 
 

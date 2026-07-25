@@ -179,7 +179,7 @@
               <p class="eyebrow">LOCAL TAG COLLECTION</p>
               <h2>为本地图片补充 TAG 索引</h2>
             </div>
-            <span class="light-pill">写入目录内 tags.json</span>
+            <span class="light-pill">写入中央 TAG 元数据库</span>
           </div>
 
           <form id="collect-tags-form">
@@ -191,7 +191,7 @@
                   <button type="button" class="secondary-button browse-button"
                           data-target="collect-tags-source">选择目录</button>
                 </div>
-                <small>识别类似 144431180_p0.png 的文件名，并按作品 ID 获取 TAG</small>
+                <small>识别类似 144431180_p0.png 的文件名，自动限速、分批保存并支持续跑</small>
               </label>
             </div>
             <div class="form-actions">
@@ -206,7 +206,7 @@
             <p class="eyebrow">TAG COLLECTION TASKS</p>
             <h2>TAG 补全任务</h2>
           </div>
-          <span class="section-caption">占用一个网络并发槽位</span>
+          <span class="section-caption">运行期间独占网络任务槽位</span>
         </div>
         <div class="task-list" id="collect-tags-task-list"></div>
       </section>
@@ -218,7 +218,7 @@
               <p class="eyebrow">TAG STATISTICS</p>
               <h2>统计本地 TAG 图片数量</h2>
             </div>
-            <span class="light-pill">读取目录内 tags.json</span>
+            <span class="light-pill">按作品 ID 读取中央元数据</span>
           </div>
 
           <form id="tag-stats-form">
@@ -248,7 +248,7 @@
           <span class="section-caption" id="tag-stats-summary">尚未读取统计</span>
         </div>
         <div id="tag-stats-results" class="tag-stats-results">
-          <div class="empty-state">选择图片目录后读取 tags.json。</div>
+          <div class="empty-state">选择图片目录后按作品 ID 读取 TAG。</div>
         </div>
       </section>
 
@@ -348,6 +348,11 @@
                 <span>Python 命令或可执行文件路径</span>
                 <input id="setting-python" required>
                 <small>开发版默认使用 python</small>
+              </label>
+              <label class="field wide">
+                <span>TAG 元数据库</span>
+                <input id="setting-metadata-db" required>
+                <small>所有图片目录共用；移动图片后仍可按作品 ID 找回 TAG</small>
               </label>
             </div>
             <div class="form-actions">

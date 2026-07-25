@@ -24,6 +24,7 @@ function validateTaskInput(task, runtimeSettings) {
     throw new Error('Unsupported task type');
   }
   requireText(runtimeSettings.pythonCommand, 'Python command');
+  requireText(runtimeSettings.metadataDb, 'TAG metadata database');
 
   if (task.type === 'filter-tag') {
     requireText(task.params.tag, 'TAG');
@@ -35,8 +36,11 @@ function validateTaskInput(task, runtimeSettings) {
     }
     const tagsJson = task.params.tagsJson
       || path.join(task.params.sourceDir, 'tags.json');
-    if (!fs.existsSync(tagsJson)) {
-      throw new Error(`tags.json does not exist: ${tagsJson}`);
+    if (!fs.existsSync(tagsJson)
+        && !fs.existsSync(runtimeSettings.metadataDb)) {
+      throw new Error(
+        `TAG metadata does not exist: ${tagsJson} or ${runtimeSettings.metadataDb}`,
+      );
     }
     return;
   }
@@ -87,6 +91,7 @@ function buildLaunch(task, runtimeSettings, repoRoot) {
     if (task.params.tagsJson) {
       args.push('--tags-json', task.params.tagsJson);
     }
+    args.push('--metadata-db', runtimeSettings.metadataDb);
     if (task.params.partial) {
       args.push('--partial');
     }
@@ -101,6 +106,7 @@ function buildLaunch(task, runtimeSettings, repoRoot) {
     args.push(
       '--source-dir', task.params.sourceDir,
       '--user-id', runtimeSettings.userId,
+      '--metadata-db', runtimeSettings.metadataDb,
     );
     if (runtimeSettings.proxy) {
       args.push('--proxy', runtimeSettings.proxy);
@@ -111,6 +117,7 @@ function buildLaunch(task, runtimeSettings, repoRoot) {
       '--user-id', runtimeSettings.userId,
       '--store-path', runtimeSettings.storePath,
       '--capacity-mb', String(task.params.capacityMb),
+      '--metadata-db', runtimeSettings.metadataDb,
     );
     if (runtimeSettings.proxy) {
       args.push('--proxy', runtimeSettings.proxy);

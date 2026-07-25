@@ -80,6 +80,9 @@ function validateSettingsInput(settings) {
   if (!String(settings.pythonCommand ?? '').trim()) {
     throw new Error('Python command is required');
   }
+  if (!String(settings.metadataDb ?? '').trim()) {
+    throw new Error('TAG metadata database is required');
+  }
   if (!String(settings.cookie ?? '').trim() && !settingsStore.load().hasCookie) {
     throw new Error('Pixiv Cookie is required');
   }
@@ -116,12 +119,16 @@ function registerIpcHandlers() {
     taskManager.removeTask(taskId)
   ));
   ipcMain.handle('tags:stats', (_event, sourceDirectory) => (
-    loadTagStats(sourceDirectory)
+    loadTagStats(
+      sourceDirectory,
+      settingsStore.getRuntimeSettings().metadataDb,
+    )
   ));
   ipcMain.handle('tags:open-gallery', async (event, input) => {
     const gallery = await loadTagImages(
       input?.sourceDirectory,
       input?.tag,
+      settingsStore.getRuntimeSettings().metadataDb,
     );
     const parentWindow = BrowserWindow.fromWebContents(event.sender);
     const galleryWindow = new BrowserWindow({
@@ -195,6 +202,10 @@ app.whenReady().then(() => {
   settingsStore = createSettingsStore({
     filePath: path.join(app.getPath('userData'), 'settings.json'),
     crypto: safeStorage,
+    defaultMetadataDb: path.join(
+      app.getPath('userData'),
+      'pixiv-metadata.sqlite3',
+    ),
   });
   taskManager = createTaskManager({
     startProcess: startPythonProcess,

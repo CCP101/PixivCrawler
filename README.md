@@ -125,7 +125,7 @@ graph LR;
 
   - `STORE_PATH`: 图片保存位置
   - `N_TIMES`: 下载失败后的重复请求次数
-  - `WITH_TAG`: 是否需要抓取标签；开启后会在图片目录生成总索引`tags.json`
+  - `WITH_TAG`: 是否需要抓取标签；开启后写入中央 TAG 元数据库并同步兼容的`tags.json`
   - `FAIL_DELAY`: 下载失败后延时（秒）
   - `N_THREAD`: 并行下载的线程数量（根据CPU核数调整） :warning:
   - `THREAD_DELAY`: 每个线程启动的延时（秒）
@@ -187,13 +187,15 @@ graph LR;
 
 ### 5. 按TAG筛选图片
 
-下载完成后，可以用`tags.json`快速移动某个TAG对应的图片：
+下载完成后，可以用中央 TAG 元数据库或兼容的`tags.json`快速移动某个TAG对应的图片：
 
 ```bash
-python pixiv_crawler/filter_by_tag.py 猫 --source-dir images --output-dir selected/cat
+python pixiv_crawler/cli.py filter-tag 猫 --source-dir images --output-dir selected/cat
 ```
 
-默认使用`<source-dir>/tags.json`，精确匹配TAG，不区分大小写。需要模糊匹配时加`--partial`，只预览不移动时加`--dry-run`。
+GUI 默认使用应用设置中的中央 SQLite 元数据库，并按文件名中的作品 ID 关联 TAG；
+因此图片移动到其他目录后不需要重新抓取。CLI 仍兼容`<source-dir>/tags.json`，
+需要模糊匹配时加`--partial`，只预览不移动时加`--dry-run`。
 
 ### 6. 为本地图片补充TAG索引
 
@@ -205,13 +207,20 @@ $env:PIXIV_COOKIE = "你的 Pixiv Cookie"
 python pixiv_crawler/cli.py collect-tags --source-dir images --user-id 你的Pixiv用户UID
 ```
 
-默认将TAG合并保存到`<source-dir>/tags.json`。如需指定索引文件：
+默认将 TAG 保存到中央 SQLite 元数据库，并同步维护`<source-dir>/tags.json`作为兼容备份。
+Windows CLI 默认数据库位于`%LOCALAPPDATA%\PixivCrawler\pixiv-metadata.sqlite3`；
+GUI 可在“应用设置”中修改数据库路径。如需显式指定：
 
 ```powershell
-python pixiv_crawler/cli.py collect-tags --source-dir images --tags-json images/tags.json --user-id 你的Pixiv用户UID --proxy 127.0.0.1:1080
+python pixiv_crawler/cli.py collect-tags --source-dir images --tags-json images/tags.json --metadata-db D:\PixivData\pixiv-metadata.sqlite3 --user-id 你的Pixiv用户UID --proxy 127.0.0.1:1080
 ```
 
-该命令会跳过非Pixiv图片文件名，并用原子合并写入避免覆盖已有作品TAG。
+首次使用某个旧目录时，会自动把目录内`tags.json`合并导入中央库；同一作品在其他目录
+再次出现时会直接复用中央库，不重复访问 Pixiv。数据库合并使用事务，兼容 JSON 使用
+原子写入，已有 TAG 只合并、不静默删除。
+为降低大量补全时的请求突发，补TAG默认最多使用2个线程，全局每1.5秒启动一个请求；
+每100个作品保存一次检查点并暂停30秒。遇到临时错误会指数退避，连续收到3次`429`
+或遇到`401/403`时会停止任务。再次运行即可从中央数据库中的检查点继续补全。
 
 ### 7. Electron Windows GUI（开发版）
 
@@ -221,7 +230,7 @@ python pixiv_crawler/cli.py collect-tags --source-dir images --tags-json images/
 - 下载指定画师的作品
 - 按 TAG 精确或模糊筛选已下载图片
 - 查找并预览相似图片，不会自动移动或删除文件
-- 最多同时运行 3 个爬虫任务，其余任务自动排队
+- 最多同时运行 3 个普通爬虫任务；TAG补全会独占网络任务槽位，其余任务自动排队
 - 独立查看、停止或移除每个任务
 
 GUI 需要本机已安装 Node.js、Python 和本项目的 Python 依赖。首次运行：
@@ -231,7 +240,9 @@ npm install
 npm start
 ```
 
-首次使用时，在“应用设置”中填写 Pixiv 用户 UID、Cookie、代理、图片保存目录和 Python 命令。Cookie 使用 Electron `safeStorage` 调用 Windows 系统加密后保存，不会写回 `pixiv_crawler/config.py`。
+首次使用时，在“应用设置”中填写 Pixiv 用户 UID、Cookie、代理、图片保存目录、
+Python 命令和 TAG 元数据库路径。Cookie 使用 Electron `safeStorage` 调用 Windows
+系统加密后保存，不会写回 `pixiv_crawler/config.py`。
 
 应用仅保存设置。任务记录与日志只保留在本次运行中，关闭应用时会终止仍在运行的 Python 子进程。
 

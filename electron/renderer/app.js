@@ -250,6 +250,7 @@ async function loadSettings() {
   byId('setting-proxy').value = settings.proxy;
   byId('setting-store-path').value = settings.storePath;
   byId('setting-python').value = settings.pythonCommand;
+  byId('setting-metadata-db').value = settings.metadataDb;
   byId('cookie-state').textContent = settings.hasCookie
     ? '已安全保存 Cookie'
     : '尚未保存 Cookie';
@@ -277,6 +278,7 @@ async function handleSettingsSubmit(event) {
       proxy: byId('setting-proxy').value,
       storePath: byId('setting-store-path').value,
       pythonCommand: byId('setting-python').value,
+      metadataDb: byId('setting-metadata-db').value,
     });
     byId('setting-cookie').value = '';
     byId('cookie-state').textContent = saved.hasCookie
@@ -319,7 +321,7 @@ function renderTagStats(result) {
     ? `${entries.length} 个 TAG · ${totalImages} 张图片`
     : `${entries.length} 个 TAG`;
   if (!entries.length) {
-    byId('tag-stats-results').innerHTML = '<div class="empty-state">tags.json 中没有可统计的 TAG。</div>';
+    byId('tag-stats-results').innerHTML = '<div class="empty-state">TAG 元数据库中没有当前目录可统计的 TAG。</div>';
     return;
   }
   const showArtworkCount = entries.some((entry) => entry.artworkCount !== null);
@@ -339,7 +341,7 @@ async function handleTagStatsSubmit(event) {
   event.preventDefault();
   const sourceDir = byId('tag-stats-source').value.trim();
   const button = byId('tag-stats-submit');
-  showMessage('tag-stats-message', '正在读取 tags.json…');
+  showMessage('tag-stats-message', '正在读取 TAG 元数据库…');
   button.disabled = true;
   try {
     const result = await window.pixivGui.loadTagStats(sourceDir);

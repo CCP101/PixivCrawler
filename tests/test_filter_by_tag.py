@@ -11,7 +11,9 @@ PACKAGE_DIR = os.path.join(ROOT_DIR, "pixiv_crawler")
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
-from filter_by_tag import findIllustIds, iterImages, loadTags, moveImages
+from filter_by_tag import (findIllustIds, iterImages, loadTags, moveImages,
+                           runFilter)
+from tag_metadata_store import TagMetadataStore
 
 
 class FilterByTagTest(unittest.TestCase):
@@ -83,3 +85,25 @@ class FilterByTagTest(unittest.TestCase):
             self.assertEqual(moved, 1)
             self.assertFalse(output_dir.exists())
             self.assertTrue(image_path.exists())
+
+    def test_filter_uses_central_metadata_without_local_tags_json(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            source_dir = root / "moved"
+            output_dir = root / "selected"
+            metadata_db = root / "metadata.sqlite3"
+            source_dir.mkdir()
+            (source_dir / "12345_p0.jpg").write_bytes(b"image")
+            with TagMetadataStore(metadata_db) as metadata:
+                metadata.upsertTags({"12345": ["cat"]})
+
+            matched, moved = runFilter(
+                tag="cat",
+                source_dir=source_dir,
+                output_dir=output_dir,
+                tags_json=source_dir / "tags.json",
+                metadata_db=metadata_db,
+            )
+
+            self.assertEqual((matched, moved), (1, 1))
+            self.assertTrue((output_dir / "12345_p0.jpg").exists())

@@ -11,7 +11,7 @@ PACKAGE_DIR = os.path.join(ROOT_DIR, "pixiv_crawler")
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
-from config import DOWNLOAD_CONFIG
+from config import DOWNLOAD_CONFIG, TAG_METADATA_CONFIG
 from collector.collector import Collector
 from collector.selectors import selectTag
 from downloader.download_image import downloadImage
@@ -60,6 +60,7 @@ class TagMetadataTest(unittest.TestCase):
     def test_collector_uses_ajax_tag_endpoint_and_keeps_tags_in_json(self):
         original_store_path = DOWNLOAD_CONFIG["STORE_PATH"]
         original_with_tag = DOWNLOAD_CONFIG["WITH_TAG"]
+        original_metadata_db = TAG_METADATA_CONFIG["DB_PATH"]
         image_url = (
             "https://i.pximg.net/img-original/img/2022/05/11/00/00/12/"
             "12345_p0.jpg"
@@ -95,6 +96,10 @@ class TagMetadataTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp_dir:
                 DOWNLOAD_CONFIG["STORE_PATH"] = tmp_dir + os.sep
                 DOWNLOAD_CONFIG["WITH_TAG"] = True
+                TAG_METADATA_CONFIG["DB_PATH"] = os.path.join(
+                    tmp_dir,
+                    "metadata.sqlite3",
+                )
                 downloader = Downloader(capacity=1)
                 collector = Collector(downloader)
                 collector.add(["12345"])
@@ -118,6 +123,7 @@ class TagMetadataTest(unittest.TestCase):
         finally:
             DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
             DOWNLOAD_CONFIG["WITH_TAG"] = original_with_tag
+            TAG_METADATA_CONFIG["DB_PATH"] = original_metadata_db
 
     def test_downloader_accepts_urls(self):
         downloader = Downloader(capacity=1)

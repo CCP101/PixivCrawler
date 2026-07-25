@@ -15,7 +15,8 @@ if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
 from cli import applyRuntimeConfig, buildProxyConfig, run
-from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, USER_CONFIG
+from config import (DOWNLOAD_CONFIG, NETWORK_CONFIG, TAG_METADATA_CONFIG,
+                    USER_CONFIG)
 
 
 class DummyCrawler:
@@ -34,7 +35,11 @@ class CliTest(unittest.TestCase):
         self.original_network = NETWORK_CONFIG.copy()
         self.original_network["PROXY"] = NETWORK_CONFIG["PROXY"].copy()
         self.original_download = DOWNLOAD_CONFIG.copy()
+        self.original_metadata = TAG_METADATA_CONFIG.copy()
         self.tmp = tempfile.TemporaryDirectory()
+        TAG_METADATA_CONFIG["DB_PATH"] = str(
+            Path(self.tmp.name) / "metadata.sqlite3"
+        )
 
     def tearDown(self):
         USER_CONFIG.clear()
@@ -43,6 +48,8 @@ class CliTest(unittest.TestCase):
         NETWORK_CONFIG.update(self.original_network)
         DOWNLOAD_CONFIG.clear()
         DOWNLOAD_CONFIG.update(self.original_download)
+        TAG_METADATA_CONFIG.clear()
+        TAG_METADATA_CONFIG.update(self.original_metadata)
         self.tmp.cleanup()
 
     def test_build_proxy_config_normalizes_proxy_for_both_protocols(self):
@@ -61,6 +68,7 @@ class CliTest(unittest.TestCase):
             proxy="http://127.0.0.1:1080",
             store_path=self.tmp.name,
             cookie="secret",
+            metadata_db=str(Path(self.tmp.name) / "metadata.sqlite3"),
         )
 
         self.assertEqual(USER_CONFIG["USER_ID"], "42")
@@ -142,6 +150,8 @@ class CliTest(unittest.TestCase):
                 str(output),
                 "--partial",
                 "--dry-run",
+                "--metadata-db",
+                str(Path(self.tmp.name) / "metadata.sqlite3"),
             ])
 
         self.assertEqual(result, 0)
@@ -153,6 +163,7 @@ class CliTest(unittest.TestCase):
             case_sensitive=False,
             partial=True,
             dry_run=True,
+            metadata_db=Path(self.tmp.name) / "metadata.sqlite3",
         )
 
     def test_run_dispatches_collect_tags(self):
@@ -172,12 +183,15 @@ class CliTest(unittest.TestCase):
                 "42",
                 "--proxy",
                 "127.0.0.1:1080",
+                "--metadata-db",
+                str(Path(self.tmp.name) / "metadata.sqlite3"),
             ], environ={"PIXIV_COOKIE": "secret"})
 
         self.assertEqual(result, 0)
         collect_tags.assert_called_once_with(
             source_dir=source,
             tags_json=tags_json,
+            metadata_db=Path(self.tmp.name) / "metadata.sqlite3",
         )
 
     def test_run_dispatches_similar_images_as_json(self):

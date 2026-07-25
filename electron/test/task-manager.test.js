@@ -101,6 +101,32 @@ test('queues tag collection inside crawler slots', () => {
   assert.deepEqual(starts, [crawlerId]);
 });
 
+test('runs tag collection exclusively from other crawler tasks', () => {
+  const { manager, processes, starts } = createFixture();
+  const crawlerId = manager.createTask(crawlerInput());
+  const collectId = manager.createTask({
+    type: 'collect-tags',
+    params: { sourceDir: 'D:\\images' },
+  });
+  const queuedCrawlerId = manager.createTask(crawlerInput('artist'));
+
+  assert.equal(manager.getTask(crawlerId).state, 'running');
+  assert.equal(manager.getTask(collectId).state, 'queued');
+  assert.equal(manager.getTask(queuedCrawlerId).state, 'queued');
+  assert.deepEqual(starts, [crawlerId]);
+
+  processes[0].emit('close', 0);
+
+  assert.equal(manager.getTask(collectId).state, 'running');
+  assert.equal(manager.getTask(queuedCrawlerId).state, 'queued');
+  assert.deepEqual(starts, [crawlerId, collectId]);
+
+  processes[1].emit('close', 0);
+
+  assert.equal(manager.getTask(queuedCrawlerId).state, 'running');
+  assert.deepEqual(starts, [crawlerId, collectId, queuedCrawlerId]);
+});
+
 test('cancels a queued task without starting it', () => {
   const { manager, starts } = createFixture({ maxCrawlerTasks: 1 });
   const running = manager.createTask(crawlerInput());

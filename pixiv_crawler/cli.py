@@ -5,12 +5,14 @@ import sys
 from pathlib import Path
 from typing import Dict, Mapping, Optional
 
-from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, USER_CONFIG
+from config import (DOWNLOAD_CONFIG, NETWORK_CONFIG, TAG_METADATA_CONFIG,
+                    USER_CONFIG)
 from crawlers.bookmark_crawler import BookmarkCrawler
 from crawlers.users_crawler import UserCrawler
 from filter_by_tag import runFilter
 from similar_images import findSimilarImages
 from tag_collector import collectTagsForDirectory
+from tag_metadata_store import defaultMetadataDbPath
 
 
 SIMILAR_IMAGES_PROGRESS_PREFIX = "[SIMILAR_IMAGES_PROGRESS] "
@@ -49,12 +51,17 @@ def buildProxyConfig(proxy: str) -> Dict[str, str]:
 
 
 def applyRuntimeConfig(user_id: str, proxy: str, store_path: str,
-                       cookie: str) -> None:
+                       cookie: str,
+                       metadata_db: Optional[str] = None) -> None:
     USER_CONFIG["USER_ID"] = user_id
     USER_CONFIG["COOKIE"] = cookie
     NETWORK_CONFIG["PROXY"] = buildProxyConfig(proxy)
     DOWNLOAD_CONFIG["STORE_PATH"] = os.path.join(
         os.path.abspath(store_path), "")
+    TAG_METADATA_CONFIG["DB_PATH"] = str(
+        Path(metadata_db).expanduser().resolve()
+        if metadata_db else defaultMetadataDbPath()
+    )
     os.makedirs(DOWNLOAD_CONFIG["STORE_PATH"], exist_ok=True)
 
 
@@ -63,6 +70,7 @@ def addCrawlerArguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--proxy", default="")
     parser.add_argument("--store-path", required=True)
     parser.add_argument("--capacity-mb", type=positiveInt, required=True)
+    parser.add_argument("--metadata-db")
 
 
 def buildParser() -> argparse.ArgumentParser:
@@ -83,6 +91,7 @@ def buildParser() -> argparse.ArgumentParser:
     tag_filter.add_argument("--source-dir", required=True)
     tag_filter.add_argument("--output-dir", required=True)
     tag_filter.add_argument("--tags-json")
+    tag_filter.add_argument("--metadata-db")
     tag_filter.add_argument("--partial", action="store_true")
     tag_filter.add_argument("--case-sensitive", action="store_true")
     tag_filter.add_argument("--dry-run", action="store_true")
@@ -92,6 +101,7 @@ def buildParser() -> argparse.ArgumentParser:
     collect_tags.add_argument("--tags-json")
     collect_tags.add_argument("--user-id", required=True)
     collect_tags.add_argument("--proxy", default="")
+    collect_tags.add_argument("--metadata-db")
 
     similar_images = subparsers.add_parser("similar-images")
     similar_images.add_argument("--source-dir", required=True)
@@ -108,6 +118,8 @@ def run(argv=None, environ: Optional[Mapping[str, str]] = None,
         source_dir = Path(args.source_dir)
         tags_json = Path(args.tags_json) if args.tags_json else \
             source_dir / "tags.json"
+        metadata_db = Path(args.metadata_db).expanduser() \
+            if args.metadata_db else defaultMetadataDbPath()
         runFilter(
             tag=args.tag,
             source_dir=source_dir,
@@ -116,6 +128,7 @@ def run(argv=None, environ: Optional[Mapping[str, str]] = None,
             case_sensitive=args.case_sensitive,
             partial=args.partial,
             dry_run=args.dry_run,
+            metadata_db=metadata_db,
         )
         return 0
 
@@ -142,12 +155,14 @@ def run(argv=None, environ: Optional[Mapping[str, str]] = None,
             proxy=args.proxy,
             store_path=str(source_dir),
             cookie=cookie,
+            metadata_db=args.metadata_db,
         )
         tags_json = Path(args.tags_json) if args.tags_json else \
             source_dir / "tags.json"
         found_count, saved_count = collectTagsForDirectory(
             source_dir=source_dir,
             tags_json=tags_json,
+            metadata_db=Path(TAG_METADATA_CONFIG["DB_PATH"]),
         )
         print(
             f"tag collection complete, saved {saved_count}/{found_count} artworks")
@@ -162,6 +177,7 @@ def run(argv=None, environ: Optional[Mapping[str, str]] = None,
         proxy=args.proxy,
         store_path=args.store_path,
         cookie=cookie,
+        metadata_db=args.metadata_db,
     )
 
     if factories is None:

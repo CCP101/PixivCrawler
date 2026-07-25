@@ -167,10 +167,16 @@ function createTaskManager({
     }
   }
 
-  function runningCrawlerCount() {
-    return [...tasks.values()].filter(
-      (task) => isCrawler(task) && task.state === 'running',
-    ).length;
+  function crawlerSlots(task) {
+    // A TAG backfill already has internal concurrency and can run for hours.
+    // Give it the whole crawler budget so downloads cannot amplify its rate.
+    return task.type === 'collect-tags' ? maxCrawlerTasks : 1;
+  }
+
+  function usedCrawlerSlots() {
+    return [...tasks.values()]
+      .filter((task) => isCrawler(task) && task.state === 'running')
+      .reduce((total, task) => total + crawlerSlots(task), 0);
   }
 
   function finishTask(task, state, error) {
@@ -221,12 +227,18 @@ function createTaskManager({
   }
 
   function schedule() {
-    while (runningCrawlerCount() < maxCrawlerTasks && crawlerQueue.length) {
-      const taskId = crawlerQueue.shift();
+    while (crawlerQueue.length) {
+      const taskId = crawlerQueue[0];
       const task = tasks.get(taskId);
-      if (task?.state === 'queued') {
-        startTask(task);
+      if (task?.state !== 'queued') {
+        crawlerQueue.shift();
+        continue;
       }
+      if (usedCrawlerSlots() + crawlerSlots(task) > maxCrawlerTasks) {
+        break;
+      }
+      crawlerQueue.shift();
+      startTask(task);
     }
   }
 
