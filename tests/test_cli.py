@@ -61,6 +61,15 @@ class CliTest(unittest.TestCase):
                 "https": "http://127.0.0.1:1080",
             },
         )
+        self.assertEqual(
+            buildProxyConfig("https://proxy.example:8443"),
+            {
+                "http": "https://proxy.example:8443",
+                "https": "https://proxy.example:8443",
+            },
+        )
+        with self.assertRaisesRegex(ValueError, "loopback"):
+            buildProxyConfig("proxy.example:8080")
 
     def test_apply_runtime_config_sets_gui_values(self):
         applyRuntimeConfig(
@@ -118,15 +127,13 @@ class CliTest(unittest.TestCase):
             self.tmp.name,
         ]
 
-        self.assertEqual(
+        self.assertIsNone(
             run(["bookmark", "--max-images", "5", *common],
                 environ={"PIXIV_COOKIE": "secret"}, factories=factories),
-            0,
         )
-        self.assertEqual(
+        self.assertIsNone(
             run(["artist", "--artist-id", "32548944", *common],
                 environ={"PIXIV_COOKIE": "secret"}, factories=factories),
-            0,
         )
 
         factories["bookmark"].assert_called_once_with(n_images=5, capacity=100)
@@ -154,7 +161,7 @@ class CliTest(unittest.TestCase):
                 str(Path(self.tmp.name) / "metadata.sqlite3"),
             ])
 
-        self.assertEqual(result, 0)
+        self.assertIsNone(result)
         filter_run.assert_called_once_with(
             tag="cat",
             source_dir=source,
@@ -187,7 +194,7 @@ class CliTest(unittest.TestCase):
                 str(Path(self.tmp.name) / "metadata.sqlite3"),
             ], environ={"PIXIV_COOKIE": "secret"})
 
-        self.assertEqual(result, 0)
+        self.assertIsNone(result)
         collect_tags.assert_called_once_with(
             source_dir=source,
             tags_json=tags_json,
@@ -218,7 +225,7 @@ class CliTest(unittest.TestCase):
                 "--recursive",
             ])
 
-        self.assertEqual(result, 0)
+        self.assertIsNone(result)
         self.assertEqual(json.loads(output.getvalue()), scan_result)
         find_similar.assert_called_once_with(
             source_dir=source,

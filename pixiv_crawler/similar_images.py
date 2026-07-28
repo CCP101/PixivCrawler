@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 import time
-from typing import Callable, Dict, Iterable, List, Optional
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -311,6 +311,88 @@ def summarizeGroup(records: List[ImageRecord], indexes: List[int],
     }
 
 
+def _cacheImageRecord(cache: ImageFingerprintCache, path: Path,
+                      record: Optional[ImageRecord],
+                      initial_stat) -> None:
+    if record is None:
+        cache.discard(path)
+        return
+    try:
+        final_stat = path.stat()
+    except OSError:
+        final_stat = None
+    if (
+        final_stat is None
+        or final_stat.st_size != initial_stat.st_size
+        or final_stat.st_mtime_ns != initial_stat.st_mtime_ns
+    ):
+        cache.discard(path)
+        return
+    cache.put(
+        path=path,
+        size_bytes=final_stat.st_size,
+        modified_ns=final_stat.st_mtime_ns,
+        hash_value=record.hash_value,
+        width=record.width,
+        height=record.height,
+        image_format=record.image_format,
+    )
+
+
+def _loadImageRecordWithCache(
+        path: Path,
+        cache: Optional[ImageFingerprintCache]
+) -> Tuple[Optional[ImageRecord], bool, bool]:
+    try:
+        initial_stat = path.stat()
+    except OSError as exc:
+        print(f"skipped image {path}: {exc}", file=sys.stderr)
+        return None, False, False
+
+    if cache is not None:
+        record = cachedImageRecord(
+            path,
+            cache,
+            initial_stat.st_size,
+            initial_stat.st_mtime_ns,
+        )
+        if record is not None:
+            return record, True, False
+
+    record = loadImageRecord(path)
+    if cache is not None:
+        _cacheImageRecord(cache, path, record, initial_stat)
+    return record, False, record is not None
+
+
+def _loadImageRecords(
+        image_paths: List[Path],
+        cache: Optional[ImageFingerprintCache],
+        progress: ProgressReporter
+) -> Tuple[List[ImageRecord], int, int]:
+    records: List[ImageRecord] = []
+    cached_image_count = 0
+    scanned_image_count = 0
+    for index, path in enumerate(image_paths, 1):
+        record, cache_hit, scanned = _loadImageRecordWithCache(path, cache)
+        cached_image_count += int(cache_hit)
+        scanned_image_count += int(scanned)
+        if record is not None:
+            records.append(record)
+        progress.report({
+            "phase": "hashing",
+            "current": index,
+            "total": len(image_paths),
+            "label": (
+                "复用已缓存图片指纹"
+                if cache_hit else "计算图片指纹"
+            ),
+            "path": str(path),
+            "cached": cache_hit,
+        })
+    return records, cached_image_count, scanned_image_count
+
+
 def findSimilarImages(source_dir: Path, threshold: int = 6,
                       recursive: bool = False,
                       progress_callback: Optional[ProgressCallback] = None
@@ -334,70 +416,14 @@ def findSimilarImages(source_dir: Path, threshold: int = 6,
         source_dir,
         FINGERPRINT_ALGORITHM_VERSION,
     )
-    records = []
-    cached_image_count = 0
-    scanned_image_count = 0
     try:
         if cache is not None:
             cache.pruneMissing(image_paths, recursive)
-        for index, path in enumerate(image_paths, 1):
-            record = None
-            initial_stat = None
-            try:
-                initial_stat = path.stat()
-            except OSError as exc:
-                print(f"skipped image {path}: {exc}", file=sys.stderr)
-
-            if cache is not None and initial_stat is not None:
-                record = cachedImageRecord(
-                    path,
-                    cache,
-                    initial_stat.st_size,
-                    initial_stat.st_mtime_ns,
-                )
-            cache_hit = record is not None
-            if cache_hit:
-                cached_image_count += 1
-            elif initial_stat is not None:
-                record = loadImageRecord(path)
-                if record is not None:
-                    scanned_image_count += 1
-                if record is not None and cache is not None:
-                    try:
-                        final_stat = path.stat()
-                    except OSError:
-                        final_stat = None
-                    if (
-                        final_stat is not None
-                        and final_stat.st_size == initial_stat.st_size
-                        and final_stat.st_mtime_ns == initial_stat.st_mtime_ns
-                    ):
-                        cache.put(
-                            path=path,
-                            size_bytes=final_stat.st_size,
-                            modified_ns=final_stat.st_mtime_ns,
-                            hash_value=record.hash_value,
-                            width=record.width,
-                            height=record.height,
-                            image_format=record.image_format,
-                        )
-                    else:
-                        cache.discard(path)
-                elif cache is not None:
-                    cache.discard(path)
-            if record is not None:
-                records.append(record)
-            progress.report({
-                "phase": "hashing",
-                "current": index,
-                "total": len(image_paths),
-                "label": (
-                    "复用已缓存图片指纹"
-                    if cache_hit else "计算图片指纹"
-                ),
-                "path": str(path),
-                "cached": cache_hit,
-            })
+        records, cached_image_count, scanned_image_count = _loadImageRecords(
+            image_paths,
+            cache,
+            progress,
+        )
     finally:
         if cache is not None:
             cache.close()

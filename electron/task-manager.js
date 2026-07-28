@@ -8,6 +8,26 @@ const TERMINAL_STATES = new Set([
   'cancelled',
 ]);
 
+function parseTqdmProgress(line) {
+  const colonIndex = line.indexOf(':');
+  const barIndex = line.lastIndexOf('|');
+  if (colonIndex < 0 || barIndex < 0) {
+    return null;
+  }
+  const label = line.slice(0, colonIndex).trim();
+  const counts = line.slice(barIndex + 1).trimStart().match(
+    /^(\d+)\/(\d+)(?:\s|\[|$)/,
+  );
+  if (!label || !counts) {
+    return null;
+  }
+  return {
+    current: Number(counts[1]),
+    total: Number(counts[2]),
+    label,
+  };
+}
+
 function createTaskManager({
   startProcess,
   stopProcessTree,
@@ -50,11 +70,9 @@ function createTaskManager({
   function updateProgressFromLine(task, line) {
     // tqdm writes progress to stderr using carriage returns. appendLog turns
     // those refreshes into logical lines before they reach this parser.
-    const tqdm = line.match(
-      /^\s*([^:]+):.*?\|\s*(\d+)\/(\d+)(?:\s|\[|$)/,
-    );
+    const tqdm = parseTqdmProgress(line);
     if (tqdm) {
-      setProgress(task, Number(tqdm[2]), Number(tqdm[3]), tqdm[1].trim());
+      setProgress(task, tqdm.current, tqdm.total, tqdm.label);
       return;
     }
 

@@ -68,6 +68,55 @@ function validateTaskInput(task, runtimeSettings) {
   }
 }
 
+function appendFilterArguments(args, task, runtimeSettings) {
+  args.push(
+    task.params.tag,
+    '--source-dir', task.params.sourceDir,
+    '--output-dir', task.params.outputDir,
+  );
+  if (task.params.tagsJson) {
+    args.push('--tags-json', task.params.tagsJson);
+  }
+  args.push('--metadata-db', runtimeSettings.metadataDb);
+  if (task.params.partial) {
+    args.push('--partial');
+  }
+  if (task.params.caseSensitive) {
+    args.push('--case-sensitive');
+  }
+  if (task.params.dryRun) {
+    args.push('--dry-run');
+  }
+}
+
+function appendCollectTagsArguments(args, task, runtimeSettings) {
+  args.push(
+    '--source-dir', task.params.sourceDir,
+    '--user-id', runtimeSettings.userId,
+    '--metadata-db', runtimeSettings.metadataDb,
+  );
+  if (runtimeSettings.proxy) {
+    args.push('--proxy', runtimeSettings.proxy);
+  }
+}
+
+function appendCrawlerArguments(args, task, runtimeSettings) {
+  args.push(
+    '--user-id', runtimeSettings.userId,
+    '--store-path', runtimeSettings.storePath,
+    '--capacity-mb', String(task.params.capacityMb),
+    '--metadata-db', runtimeSettings.metadataDb,
+  );
+  if (runtimeSettings.proxy) {
+    args.push('--proxy', runtimeSettings.proxy);
+  }
+  if (task.type === 'bookmark') {
+    args.push('--max-images', String(task.params.maxImages));
+  } else {
+    args.push('--artist-id', task.params.artistId);
+  }
+}
+
 function buildLaunch(task, runtimeSettings, repoRoot) {
   validateTaskInput(task, runtimeSettings);
   const env = {
@@ -83,50 +132,13 @@ function buildLaunch(task, runtimeSettings, repoRoot) {
 
   if (task.type === 'filter-tag') {
     delete env.PIXIV_COOKIE;
-    args.push(
-      task.params.tag,
-      '--source-dir', task.params.sourceDir,
-      '--output-dir', task.params.outputDir,
-    );
-    if (task.params.tagsJson) {
-      args.push('--tags-json', task.params.tagsJson);
-    }
-    args.push('--metadata-db', runtimeSettings.metadataDb);
-    if (task.params.partial) {
-      args.push('--partial');
-    }
-    if (task.params.caseSensitive) {
-      args.push('--case-sensitive');
-    }
-    if (task.params.dryRun) {
-      args.push('--dry-run');
-    }
+    appendFilterArguments(args, task, runtimeSettings);
   } else if (task.type === 'collect-tags') {
     env.PIXIV_COOKIE = runtimeSettings.cookie;
-    args.push(
-      '--source-dir', task.params.sourceDir,
-      '--user-id', runtimeSettings.userId,
-      '--metadata-db', runtimeSettings.metadataDb,
-    );
-    if (runtimeSettings.proxy) {
-      args.push('--proxy', runtimeSettings.proxy);
-    }
+    appendCollectTagsArguments(args, task, runtimeSettings);
   } else {
     env.PIXIV_COOKIE = runtimeSettings.cookie;
-    args.push(
-      '--user-id', runtimeSettings.userId,
-      '--store-path', runtimeSettings.storePath,
-      '--capacity-mb', String(task.params.capacityMb),
-      '--metadata-db', runtimeSettings.metadataDb,
-    );
-    if (runtimeSettings.proxy) {
-      args.push('--proxy', runtimeSettings.proxy);
-    }
-    if (task.type === 'bookmark') {
-      args.push('--max-images', String(task.params.maxImages));
-    } else {
-      args.push('--artist-id', task.params.artistId);
-    }
+    appendCrawlerArguments(args, task, runtimeSettings);
   }
 
   return {

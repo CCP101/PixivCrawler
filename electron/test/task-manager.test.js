@@ -192,6 +192,25 @@ test('derives determinate progress from tqdm output', () => {
   });
 });
 
+test('parses long tqdm labels without regex backtracking', () => {
+  const { manager, processes } = createFixture();
+  const id = manager.createTask(crawlerInput());
+  const label = 'x'.repeat(100_000);
+
+  processes[0].stderr.emit(
+    'data',
+    Buffer.from(`${label}: 40%|####      | 2/5 [00:01<00:02]\r`, 'utf8'),
+  );
+
+  assert.deepEqual(manager.getTask(id).progress, {
+    current: 2,
+    total: 5,
+    percent: 40,
+    indeterminate: false,
+    label,
+  });
+});
+
 test('derives collect-tags total and treats failed saves as processed', () => {
   const { manager, processes } = createFixture();
   const id = manager.createTask({

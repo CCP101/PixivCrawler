@@ -123,6 +123,52 @@ def _retryAfterSeconds(response: requests.Response,
         return fallback
 
 
+def _handleTagResponse(response: requests.Response, url: str,
+                       selector: Callable, limiter: TagRequestLimiter,
+                       attempt: int,
+                       error_output: bool) -> Tuple[bool, Optional[List[str]]]:
+    if response.status_code == 200:
+        tags = list(selector(response))
+        limiter.recordSuccess()
+        return True, tags
+
+    if response.status_code in (401, 403):
+        limiter.abort(
+            f"Pixiv returned {response.status_code}; check the Cookie "
+            "before resuming TAG collection"
+        )
+        return True, None
+
+    if response.status_code == 429:
+        delay = min(
+            TAG_COLLECT_CONFIG["MAX_BACKOFF"],
+            _retryAfterSeconds(response, _retryDelay(attempt)),
+        )
+        limiter.deferRequests(delay)
+        limiter.recordRateLimit()
+        message = limiter.abort_reason or (
+            f"Pixiv rate-limited TAG collection; waiting {delay:g}s"
+        )
+        printWarn(True, message)
+        return False, None
+
+    if 500 <= response.status_code < 600:
+        delay = _retryDelay(attempt)
+        limiter.deferRequests(delay)
+        printWarn(
+            error_output,
+            f"collect {url} returned status {response.status_code}; "
+            f"waiting {delay:g}s",
+        )
+        return False, None
+
+    printWarn(
+        error_output,
+        f"collect {url} returned status {response.status_code}",
+    )
+    return True, None
+
+
 def _collectTag(args: Tuple[str, Callable, Dict[str, str]],
                 limiter: TagRequestLimiter) -> Optional[List[str]]:
     url, selector, additional_headers = args
@@ -141,51 +187,16 @@ def _collectTag(args: Tuple[str, Callable, Dict[str, str]],
                 proxies=NETWORK_CONFIG["PROXY"],
                 timeout=10,
             )
-
-            if response.status_code == 200:
-                tags = list(selector(response))
-                limiter.recordSuccess()
-                return tags
-
-            if response.status_code in (401, 403):
-                limiter.abort(
-                    f"Pixiv returned {response.status_code}; check the Cookie "
-                    "before resuming TAG collection"
-                )
-                return None
-
-            if response.status_code == 429:
-                delay = min(
-                    TAG_COLLECT_CONFIG["MAX_BACKOFF"],
-                    _retryAfterSeconds(response, _retryDelay(attempt)),
-                )
-                limiter.deferRequests(delay)
-                limiter.recordRateLimit()
-                if limiter.abort_reason:
-                    printWarn(True, limiter.abort_reason)
-                else:
-                    printWarn(
-                        True,
-                        f"Pixiv rate-limited TAG collection; "
-                        f"waiting {delay:g}s",
-                    )
-                continue
-
-            if 500 <= response.status_code < 600:
-                delay = _retryDelay(attempt)
-                limiter.deferRequests(delay)
-                printWarn(
-                    error_output,
-                    f"collect {url} returned status {response.status_code}; "
-                    f"waiting {delay:g}s",
-                )
-                continue
-
-            printWarn(
+            finished, tags = _handleTagResponse(
+                response,
+                url,
+                selector,
+                limiter,
+                attempt,
                 error_output,
-                f"collect {url} returned status {response.status_code}",
             )
-            break
+            if finished:
+                return tags
         except Exception as exc:
             delay = _retryDelay(attempt)
             limiter.deferRequests(delay)
@@ -205,13 +216,9 @@ def _positiveConfig(value: int, label: str) -> int:
     return value
 
 
-def collectTagsForDirectory(source_dir: Path, tags_json: Path,
-                            n_thread: Optional[int] = None,
-                            batch_size: Optional[int] = None,
-                            batch_delay: Optional[float] = None,
-                            request_interval: Optional[float] = None,
-                            metadata_db: Optional[Path] = None) \
-        -> Tuple[int, int]:
+def _prepareTagCollection(source_dir: Path, tags_json: Path,
+                          metadata_db: Optional[Path]
+                          ) -> Tuple[List[str], Path, int, List[str]]:
     illust_ids = sorted(findIllustIdsInDirectory(source_dir))
     printInfo(f"===== collect tags for {len(illust_ids)} local artworks =====")
 
@@ -225,7 +232,6 @@ def collectTagsForDirectory(source_dir: Path, tags_json: Path,
             metadata.importJson(tags_json)
         cached_tags = metadata.loadTags(illust_ids)
 
-    existing_ids = set(cached_tags)
     json_tags = loadJsonRecords(tags_json) if tags_json.exists() else {}
     missing_from_json = {
         illust_id: tag_group
@@ -235,15 +241,22 @@ def collectTagsForDirectory(source_dir: Path, tags_json: Path,
     if missing_from_json:
         mergeJsonMap(tags_json, missing_from_json)
 
-    local_ids = set(illust_ids)
-    saved_count = len(existing_ids & local_ids)
+    existing_ids = set(cached_tags)
+    saved_count = len(existing_ids & set(illust_ids))
     pending_ids = [illust_id for illust_id in illust_ids
                    if illust_id not in existing_ids]
     if saved_count:
         printInfo(
             f"===== skipping {saved_count} artworks already in "
             "the TAG metadata database =====")
+    return illust_ids, current_metadata_db, saved_count, pending_ids
 
+
+def _tagCollectionSettings(n_thread: Optional[int],
+                           batch_size: Optional[int],
+                           batch_delay: Optional[float],
+                           request_interval: Optional[float]
+                           ) -> Tuple[int, int, float, float]:
     worker_count = _positiveConfig(
         n_thread if n_thread is not None else TAG_COLLECT_CONFIG["N_THREAD"],
         "TAG thread count",
@@ -263,7 +276,54 @@ def collectTagsForDirectory(source_dir: Path, tags_json: Path,
     )
     if current_batch_delay < 0:
         raise ValueError("TAG batch delay must be non-negative")
+    return (
+        worker_count,
+        current_batch_size,
+        current_batch_delay,
+        current_request_interval,
+    )
 
+
+def _collectTagBatch(batch_ids: List[str], worker_count: int,
+                     limiter: TagRequestLimiter, pbar) -> Dict[str, List[str]]:
+    collect_args = [_buildTagCollectArgs(illust_id)
+                    for illust_id in batch_ids]
+    with futures.ThreadPoolExecutor(worker_count) as executor:
+        results = executor.map(
+            lambda args: _collectTag(args, limiter),
+            collect_args,
+        )
+        batch_tags: Dict[str, List[str]] = {}
+        for illust_id, tag_group in zip(batch_ids, results):
+            if tag_group is not None:
+                batch_tags[illust_id] = tag_group
+            pbar.update()
+    return batch_tags
+
+
+def _saveTagBatch(metadata_db: Path, tags_json: Path,
+                  batch_tags: Dict[str, List[str]]) -> None:
+    with TagMetadataStore(metadata_db) as metadata:
+        metadata.upsertTags(batch_tags)
+    mergeJsonMap(tags_json, batch_tags)
+
+
+def collectTagsForDirectory(source_dir: Path, tags_json: Path,
+                            n_thread: Optional[int] = None,
+                            batch_size: Optional[int] = None,
+                            batch_delay: Optional[float] = None,
+                            request_interval: Optional[float] = None,
+                            metadata_db: Optional[Path] = None) \
+        -> Tuple[int, int]:
+    illust_ids, current_metadata_db, saved_count, pending_ids = \
+        _prepareTagCollection(source_dir, tags_json, metadata_db)
+    worker_count, current_batch_size, current_batch_delay, \
+        current_request_interval = _tagCollectionSettings(
+            n_thread,
+            batch_size,
+            batch_delay,
+            request_interval,
+        )
     limiter = TagRequestLimiter(
         current_request_interval,
         TAG_COLLECT_CONFIG["MAX_CONSECUTIVE_429"],
@@ -274,23 +334,14 @@ def collectTagsForDirectory(source_dir: Path, tags_json: Path,
             desc="collecting tags") as pbar:
         for start in range(0, len(pending_ids), current_batch_size):
             batch_ids = pending_ids[start:start + current_batch_size]
-            collect_args = [_buildTagCollectArgs(illust_id)
-                            for illust_id in batch_ids]
-            with futures.ThreadPoolExecutor(worker_count) as executor:
-                results = executor.map(
-                    lambda args: _collectTag(args, limiter),
-                    collect_args,
-                )
-                batch_tags: Dict[str, List[str]] = {}
-                for illust_id, tag_group in zip(batch_ids, results):
-                    if tag_group is not None:
-                        batch_tags[illust_id] = tag_group
-                    pbar.update()
-
+            batch_tags = _collectTagBatch(
+                batch_ids,
+                worker_count,
+                limiter,
+                pbar,
+            )
             if batch_tags:
-                with TagMetadataStore(current_metadata_db) as metadata:
-                    metadata.upsertTags(batch_tags)
-                mergeJsonMap(tags_json, batch_tags)
+                _saveTagBatch(current_metadata_db, tags_json, batch_tags)
                 saved_count += len(batch_tags)
 
             abort_reason = limiter.abort_reason

@@ -1,6 +1,5 @@
 import concurrent.futures as futures
 import datetime
-import re
 from typing import Set
 
 from collector.collector import Collector
@@ -67,7 +66,7 @@ class RankingCrawler():
             with tqdm(total=len(urls), desc="collecting ids") as pbar:
                 additional_headers = [
                     {
-                        "Referer": re.search("(.*)&p", url).group(1),
+                        "Referer": url.rsplit("&p=", 1)[0],
                         "x-requested-with": "XMLHttpRequest",
                         "COOKIE": USER_CONFIG["COOKIE"]
                     }
