@@ -78,8 +78,12 @@ graph LR;
 
 ### 1. 安装Python及其依赖库
 
-- `Python >= 3.9`
-- `pip install requirements.txt -r `
+- `Python 3.11`（项目验证环境：Conda `pixiv_py311`）
+
+  ```powershell
+  conda activate pixiv_py311
+  python -m pip install --upgrade -r requirements.txt
+  ```
 
 ### 2. 修改配置文件
 
