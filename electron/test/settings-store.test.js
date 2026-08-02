@@ -15,7 +15,7 @@ function createFakeCrypto() {
   };
 }
 
-function createFixture(t) {
+function createFixture(t, options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pixiv-settings-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const filePath = path.join(root, 'settings.json');
@@ -24,6 +24,7 @@ function createFixture(t) {
     store: createSettingsStore({
       filePath,
       crypto: createFakeCrypto(),
+      ...options,
     }),
   };
 }
@@ -79,6 +80,41 @@ test('uses defaults when no settings file exists', (t) => {
     metadataDb: path.join(path.dirname(filePath), 'pixiv-metadata.sqlite3'),
     hasCookie: false,
   });
+});
+
+test('migrates the legacy PATH Python setting to detected Conda', (t) => {
+  const condaPython = 'D:\\conda\\envs\\pixiv_py311\\python.exe';
+  const { filePath, store } = createFixture(t, {
+    defaultPythonCommand: condaPython,
+  });
+  fs.writeFileSync(filePath, JSON.stringify({
+    pythonCommand: 'python',
+  }));
+
+  assert.equal(store.load().pythonCommand, condaPython);
+  assert.equal(store.getRuntimeSettings().pythonCommand, condaPython);
+});
+
+test('uses detected Conda Python for new settings', (t) => {
+  const condaPython = 'D:\\conda\\envs\\pixiv_py311\\python.exe';
+  const { store } = createFixture(t, {
+    defaultPythonCommand: condaPython,
+  });
+
+  assert.equal(store.load().pythonCommand, condaPython);
+});
+
+test('preserves a custom Python executable path', (t) => {
+  const condaPython = 'D:\\conda\\envs\\pixiv_py311\\python.exe';
+  const customPython = 'E:\\portable-python\\python.exe';
+  const { filePath, store } = createFixture(t, {
+    defaultPythonCommand: condaPython,
+  });
+  fs.writeFileSync(filePath, JSON.stringify({
+    pythonCommand: customPython,
+  }));
+
+  assert.equal(store.load().pythonCommand, customPython);
 });
 
 test('refuses to save a cookie when encryption is unavailable', (t) => {

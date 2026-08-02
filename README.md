@@ -244,16 +244,20 @@ python pixiv_crawler/cli.py collect-tags --source-dir images --tags-json images/
 - 最多同时运行 3 个普通爬虫任务；TAG补全会独占网络任务槽位，其余任务自动排队
 - 独立查看、停止或移除每个任务
 
-GUI 需要本机已安装 Node.js、Python 和本项目的 Python 依赖。首次运行：
+GUI 需要本机已安装 Node.js、Conda `pixiv_py311` 环境和本项目的 Python 依赖。首次运行：
 
 ```powershell
 npm install
 npm start
 ```
 
-首次使用时，在“应用设置”中填写 Pixiv 用户 UID、Cookie、代理、图片保存目录、
-Python 命令和 TAG 元数据库路径。Cookie 使用 Electron `safeStorage` 调用 Windows
-系统加密后保存，不会写回 `pixiv_crawler/config.py`。
+启动时会优先自动查找 Conda `pixiv_py311` 的解释器，并把旧的 `python`/`py`
+默认设置迁移为该环境的绝对路径；找不到环境时才回退到系统 PATH 中的 `python`。
+设置页仍可填写其他 Python 可执行文件路径进行手工覆盖。
+
+首次使用时，在“应用设置”中填写 Pixiv 用户 UID、Cookie、代理、图片保存目录和
+TAG 元数据库路径。Cookie 使用 Electron `safeStorage` 调用 Windows 系统加密后保存，
+不会写回 `pixiv_crawler/config.py`。
 
 应用仅保存设置。任务记录与日志只保留在本次运行中，关闭应用时会终止仍在运行的 Python 子进程。
 

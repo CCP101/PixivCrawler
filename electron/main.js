@@ -13,6 +13,7 @@ const {
 const { buildLaunch, validateTaskInput } = require('./command-builder');
 const { buildDirectoryDialogOptions } = require('./directory-dialog');
 const { handleImageFileAction } = require('./image-file-actions');
+const { resolvePythonCommand } = require('./python-environment');
 const { createSettingsStore } = require('./settings-store');
 const { scanSimilarImages } = require('./similar-images');
 const { createTaskManager } = require('./task-manager');
@@ -206,6 +207,7 @@ app.whenReady().then(() => {
       app.getPath('userData'),
       'pixiv-metadata.sqlite3',
     ),
+    defaultPythonCommand: resolvePythonCommand(),
   });
   taskManager = createTaskManager({
     startProcess: startPythonProcess,

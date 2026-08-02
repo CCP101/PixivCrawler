@@ -11,22 +11,33 @@ const DEFAULTS = Object.freeze({
 });
 
 function normalizeSettings(settings, defaults = DEFAULTS) {
+  const storedPythonCommand = String(settings.pythonCommand ?? '').trim();
+  const shouldMigratePython = defaults.pythonCommand !== DEFAULTS.pythonCommand
+    && ['python', 'py'].includes(storedPythonCommand.toLowerCase());
   return {
     userId: String(settings.userId ?? '').trim(),
     proxy: String(settings.proxy ?? '').trim(),
     storePath: String(settings.storePath ?? defaults.storePath).trim(),
-    pythonCommand: String(
-      settings.pythonCommand ?? defaults.pythonCommand,
-    ).trim(),
+    pythonCommand: shouldMigratePython
+      ? defaults.pythonCommand
+      : storedPythonCommand || defaults.pythonCommand,
     metadataDb: String(
       settings.metadataDb ?? defaults.metadataDb,
     ).trim(),
   };
 }
 
-function createSettingsStore({ filePath, crypto, defaultMetadataDb }) {
+function createSettingsStore({
+  filePath,
+  crypto,
+  defaultMetadataDb,
+  defaultPythonCommand,
+}) {
   const defaults = {
     ...DEFAULTS,
+    pythonCommand: String(
+      defaultPythonCommand ?? DEFAULTS.pythonCommand,
+    ).trim() || DEFAULTS.pythonCommand,
     metadataDb: String(
       defaultMetadataDb
       ?? path.join(path.dirname(filePath), 'pixiv-metadata.sqlite3'),
