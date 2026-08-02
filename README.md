@@ -1,4 +1,8 @@
-# Pixiv Crawler
+# Pixiv Crawler Desktop Edition
+
+> 本仓库是 [CWHer/PixivCrawler](https://github.com/CWHer/PixivCrawler) 的桌面版衍生项目，
+> 基于上游提交 `cd80acc` 继续开发。`desktop` 分支不会自动合并上游后续改动；
+> 与上游同步时会按需审查并手工整合，以保护本项目的 Electron GUI 与本地工作流兼容性。
 
 ![](https://img.shields.io/badge/python-3.9.6-green) ![](https://img.shields.io/badge/latest%20update-2022%2F11%2F7-green)
 
@@ -268,3 +272,8 @@ TAG 元数据库路径。Cookie 使用 Electron `safeStorage` 调用 Windows 系
 ### 8. 注意事项 :warning:
 
 - `COOKIE`过期时间较长，一般几天内可重复使用
+
+## 开源许可与原项目归属
+
+本项目基于原作者 CWHer 的 [PixivCrawler](https://github.com/CWHer/PixivCrawler) 修改，
+依照 [GNU General Public License v3.0](./LICENSE) 发布。原项目及其贡献者的著作权归各自权利人所有。
