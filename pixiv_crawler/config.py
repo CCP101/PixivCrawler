@@ -1,4 +1,11 @@
 import datetime
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 # NOTE: MODE_CONFIG only applies to ranking crawler
@@ -51,9 +58,9 @@ USER_CONFIG = {
     # user id
     #   access your pixiv user profile to find this
     #   e.g. https://www.pixiv.net/users/xxxx
-    "USER_ID": "22821761",
+    "USER_ID": "13919472",
 
-    "COOKIE": "TODO"
+    "COOKIE": os.getenv("PIXIV_COOKIE", "").strip()
 }
 
 

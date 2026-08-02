@@ -111,7 +111,7 @@ graph LR;
 
   - `USER_ID`: 修改成自己的`uid`，参考个人资料页面的网址`https://www.pixiv.net/users/{UID}` :warning:
 
-  - `COOKIE`: 配置种最关键的一项 :warning::warning::warning:
+  - `COOKIE`: 通过仓库根目录的 `.env` 文件提供，不要写入 `config.py` 或提交到 Git :warning::warning::warning:
 
     1. 打开浏览器的`DevTools`（一般为F12），切换到`Network`栏
 
@@ -119,7 +119,14 @@ graph LR;
 
        ![](./assets/cookie.png)
 
-       将`cookie:`后面所有的字符（最大的红框所示）复制到配置的`COOKIE`中 :warning:
+       将 `cookie:` 后面所有的字符（最大的红框所示）复制到本地 `.env`：
+
+       ```dotenv
+       PIXIV_COOKIE=你的 Pixiv Cookie
+       ```
+
+       可先复制 `.env.example`；`.env` 已被 Git 忽略。Electron GUI 仍通过
+       Windows `safeStorage` 注入 Cookie，不依赖该文件。
 
 - `DOWNLOAD_CONFIG`部分
 
