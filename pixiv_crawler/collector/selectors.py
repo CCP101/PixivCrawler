@@ -2,6 +2,7 @@ import json
 import re
 from typing import Dict, Iterable, List, Set
 
+from bs4 import BeautifulSoup
 from requests.models import Response
 from utils import printError, writeFailLog
 
@@ -29,11 +30,14 @@ def _selectTagsFromAjax(response: Response) -> List[str]:
 
 
 def _selectTagsFromHtml(response: Response, illust_id: str) -> List[str]:
-    from pyquery import PyQuery
+    preload_element = BeautifulSoup(
+        response.text,
+        "html.parser",
+    ).find(id="meta-preload-data")
+    printError(preload_element is None, "bad response in selectTag")
 
-    preload = PyQuery(response.text).find(
-        "#meta-preload-data").attr("content")
-    printError(preload is None, "bad response in selectTag")
+    preload = preload_element.get("content")
+    printError(preload is None, "missing preload content in selectTag")
 
     content = json.loads(preload)
     tag_items = content["illust"][illust_id]["tags"]["tags"]

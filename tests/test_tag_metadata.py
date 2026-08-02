@@ -57,6 +57,37 @@ class TagMetadataTest(unittest.TestCase):
 
         self.assertEqual(selectTag(response), ["猫", "cat", "オリジナル"])
 
+    def test_select_tag_parses_html_fallback_with_beautifulsoup(self):
+        preload_data = {
+            "illust": {
+                "12345": {
+                    "tags": {
+                        "tags": [
+                            {
+                                "tag": "猫",
+                                "translation": {"en": "cat"},
+                            },
+                            {
+                                "tag": "オリジナル",
+                                "translation": None,
+                            },
+                        ]
+                    }
+                }
+            }
+        }
+        html = (
+            "<html><head><meta id='meta-preload-data' content='"
+            + json.dumps(preload_data, ensure_ascii=False)
+            + "'></head></html>"
+        )
+        response = DummyResponse(
+            "https://www.pixiv.net/artworks/12345",
+            text=html,
+        )
+
+        self.assertEqual(selectTag(response), ["猫", "cat", "オリジナル"])
+
     def test_collector_uses_ajax_tag_endpoint_and_keeps_tags_in_json(self):
         original_store_path = DOWNLOAD_CONFIG["STORE_PATH"]
         original_with_tag = DOWNLOAD_CONFIG["WITH_TAG"]
