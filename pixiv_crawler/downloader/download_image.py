@@ -49,6 +49,11 @@ def downloadImage(url: str) -> float:
                     response.headers["content-length"])
                 # deletc incomplete image
                 if len(response.content) != image_size:
+                    printWarn(
+                        error_output,
+                        f"download {image_name} returned {len(response.content)} "
+                        f"bytes; expected {image_size}",
+                    )
                     time.sleep(DOWNLOAD_CONFIG["FAIL_DELAY"])
                     wait_time += 2
                     continue
@@ -57,6 +62,13 @@ def downloadImage(url: str) -> float:
                 if verbose_output:
                     printInfo(f"{image_name} complete")
                 return image_size / (1 << 20)
+
+            printWarn(
+                error_output,
+                f"download {image_name} returned status "
+                f"{response.status_code}",
+            )
+            time.sleep(DOWNLOAD_CONFIG["FAIL_DELAY"])
 
         except Exception as e:
             printWarn(error_output, e)

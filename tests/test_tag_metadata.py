@@ -185,3 +185,75 @@ class TagMetadataTest(unittest.TestCase):
         finally:
             DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
             DOWNLOAD_CONFIG["THREAD_DELAY"] = original_thread_delay
+
+    def test_download_retries_non_success_responses_with_delay(self):
+        original_store_path = DOWNLOAD_CONFIG["STORE_PATH"]
+        original_thread_delay = DOWNLOAD_CONFIG["THREAD_DELAY"]
+        original_fail_delay = DOWNLOAD_CONFIG["FAIL_DELAY"]
+        original_attempts = DOWNLOAD_CONFIG["N_TIMES"]
+        response = mock.Mock(status_code=403)
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                DOWNLOAD_CONFIG["STORE_PATH"] = tmp_dir + os.sep
+                DOWNLOAD_CONFIG["THREAD_DELAY"] = 0
+                DOWNLOAD_CONFIG["FAIL_DELAY"] = 0
+                DOWNLOAD_CONFIG["N_TIMES"] = 2
+                with mock.patch(
+                        "downloader.download_image.requests.get",
+                        return_value=response) as request, mock.patch(
+                            "downloader.download_image.time.sleep"
+                        ) as sleep, mock.patch(
+                            "downloader.download_image.writeFailLog"
+                        ):
+                    size = downloadImage(
+                        "https://i.pximg.net/img-original/"
+                        "img/2022/05/11/00/00/12/98259515_p0.jpg")
+
+                self.assertEqual(size, 0)
+                self.assertEqual(request.call_count, 2)
+                self.assertGreaterEqual(sleep.call_count, 3)
+        finally:
+            DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
+            DOWNLOAD_CONFIG["THREAD_DELAY"] = original_thread_delay
+            DOWNLOAD_CONFIG["FAIL_DELAY"] = original_fail_delay
+            DOWNLOAD_CONFIG["N_TIMES"] = original_attempts
+
+    def test_download_retries_incomplete_content_without_writing(self):
+        original_store_path = DOWNLOAD_CONFIG["STORE_PATH"]
+        original_thread_delay = DOWNLOAD_CONFIG["THREAD_DELAY"]
+        original_fail_delay = DOWNLOAD_CONFIG["FAIL_DELAY"]
+        original_attempts = DOWNLOAD_CONFIG["N_TIMES"]
+        response = mock.Mock(
+            status_code=200,
+            content=b"short",
+            headers={"content-length": "10"},
+        )
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                DOWNLOAD_CONFIG["STORE_PATH"] = tmp_dir + os.sep
+                DOWNLOAD_CONFIG["THREAD_DELAY"] = 0
+                DOWNLOAD_CONFIG["FAIL_DELAY"] = 0
+                DOWNLOAD_CONFIG["N_TIMES"] = 2
+                with mock.patch(
+                        "downloader.download_image.requests.get",
+                        return_value=response) as request, mock.patch(
+                            "downloader.download_image.time.sleep"
+                        ), mock.patch(
+                            "downloader.download_image.atomicWriteBytes"
+                        ) as atomic_write, mock.patch(
+                            "downloader.download_image.writeFailLog"
+                        ):
+                    size = downloadImage(
+                        "https://i.pximg.net/img-original/"
+                        "img/2022/05/11/00/00/12/98259515_p0.jpg")
+
+                self.assertEqual(size, 0)
+                self.assertEqual(request.call_count, 2)
+                atomic_write.assert_not_called()
+        finally:
+            DOWNLOAD_CONFIG["STORE_PATH"] = original_store_path
+            DOWNLOAD_CONFIG["THREAD_DELAY"] = original_thread_delay
+            DOWNLOAD_CONFIG["FAIL_DELAY"] = original_fail_delay
+            DOWNLOAD_CONFIG["N_TIMES"] = original_attempts

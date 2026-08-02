@@ -68,7 +68,7 @@ class RankingCrawler():
                     {
                         "Referer": url.rsplit("&p=", 1)[0],
                         "x-requested-with": "XMLHttpRequest",
-                        "COOKIE": USER_CONFIG["COOKIE"]
+                        "Cookie": USER_CONFIG["COOKIE"]
                     }
                     for url in urls]
                 for image_ids in executor.map(collect, zip(

@@ -95,6 +95,7 @@ class Collector():
                 additional_headers = [
                     {
                         "Referer": f"https://www.pixiv.net/artworks/{illust_id}",
+                        "Cookie": USER_CONFIG["COOKIE"],
                         "x-user-id": USER_CONFIG["USER_ID"]
                     }
                     for illust_id in illust_ids]
