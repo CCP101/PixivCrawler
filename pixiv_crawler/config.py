@@ -1,4 +1,11 @@
 import datetime
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 # NOTE: MODE_CONFIG only applies to ranking crawler
@@ -39,7 +46,7 @@ NETWORK_CONFIG = {
     # proxy setting
     #   you should customize your proxy setting accordingly
     #   default is for clash
-    "PROXY": {"https": "127.0.0.1:7890"},
+    "PROXY": {"https": "127.0.0.1:1080"},
 
     # common request header
     "HEADER": {
@@ -51,9 +58,9 @@ USER_CONFIG = {
     # user id
     #   access your pixiv user profile to find this
     #   e.g. https://www.pixiv.net/users/xxxx
-    "USER_ID": "22821761",
+    "USER_ID": "13919472",
 
-    "COOKIE": "TODO"
+    "COOKIE": os.getenv("PIXIV_COOKIE", "").strip()
 }
 
 
@@ -76,4 +83,34 @@ DOWNLOAD_CONFIG = {
     "N_THREAD": 12,
     # waiting time (s) after thread start
     "THREAD_DELAY": 1,
+}
+
+
+# TAG backfill can contain tens of thousands of artworks. Keep its request
+# budget separate from normal downloads so a safe backfill policy does not
+# unexpectedly slow bookmark and artist tasks.
+TAG_COLLECT_CONFIG = {
+    # A small pool hides network latency; REQUEST_INTERVAL still serializes
+    # request starts across all workers in this process.
+    "N_THREAD": 2,
+    # Minimum seconds between any two Pixiv TAG requests.
+    "REQUEST_INTERVAL": 1.5,
+    # Save a checkpoint after this many artworks.
+    "BATCH_SIZE": 100,
+    # Pause between full batches. A single small run does not pay this delay.
+    "BATCH_DELAY": 30,
+    # Retry only transient failures, using exponential backoff.
+    "N_TIMES": 3,
+    "FAIL_DELAY": 5,
+    "MAX_BACKOFF": 300,
+    # Stop the whole run after repeated rate-limit responses.
+    "MAX_CONSECUTIVE_429": 3,
+}
+
+
+# The Electron GUI supplies a central path outside individual image folders.
+# Direct library callers may leave this empty and use their tags.json directory
+# as a compatibility fallback.
+TAG_METADATA_CONFIG = {
+    "DB_PATH": "",
 }

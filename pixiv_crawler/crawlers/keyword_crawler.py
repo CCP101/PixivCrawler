@@ -53,7 +53,7 @@ class KeywordCrawler():
         n_thread = DOWNLOAD_CONFIG["N_THREAD"]
         with futures.ThreadPoolExecutor(n_thread) as executor:
             with tqdm(total=len(urls), desc="collecting ids") as pbar:
-                additional_headers = {"COOKIE": USER_CONFIG["COOKIE"]}
+                additional_headers = {"Cookie": USER_CONFIG["COOKIE"]}
                 for image_ids in executor.map(collect, zip(
                         urls, [selectKeyword] * len(urls),
                         [additional_headers] * len(urls))):

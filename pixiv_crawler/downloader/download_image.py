@@ -3,6 +3,7 @@ import re
 import time
 
 import requests
+from atomic_files import atomicWriteBytes
 from config import DOWNLOAD_CONFIG, NETWORK_CONFIG, OUTPUT_CONFIG
 from utils import printError, printInfo, printWarn, writeFailLog
 
@@ -18,7 +19,7 @@ def downloadImage(url: str) -> float:
     """
 
     image_name = url[url.rfind("/") + 1:]
-    result = re.search("/(\d+)_", url)
+    result = re.search(r"/(\d+)_", url)
     printError(result is None, "bad url in image downloader")
     image_id = result.group(1)
     headers = {"Referer": f"https://www.pixiv.net/artworks/{image_id}"}
@@ -48,15 +49,26 @@ def downloadImage(url: str) -> float:
                     response.headers["content-length"])
                 # deletc incomplete image
                 if len(response.content) != image_size:
+                    printWarn(
+                        error_output,
+                        f"download {image_name} returned {len(response.content)} "
+                        f"bytes; expected {image_size}",
+                    )
                     time.sleep(DOWNLOAD_CONFIG["FAIL_DELAY"])
                     wait_time += 2
                     continue
 
-                with open(image_path, "wb") as f:
-                    f.write(response.content)
+                atomicWriteBytes(image_path, response.content)
                 if verbose_output:
                     printInfo(f"{image_name} complete")
                 return image_size / (1 << 20)
+
+            printWarn(
+                error_output,
+                f"download {image_name} returned status "
+                f"{response.status_code}",
+            )
+            time.sleep(DOWNLOAD_CONFIG["FAIL_DELAY"])
 
         except Exception as e:
             printWarn(error_output, e)

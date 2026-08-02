@@ -1,10 +1,47 @@
 import json
 import re
-from typing import List, Set
+from typing import Dict, Iterable, List, Set
 
-from pyquery import PyQuery
+from bs4 import BeautifulSoup
 from requests.models import Response
 from utils import printError, writeFailLog
+
+
+def _appendUnique(tags: List[str], tag: str):
+    if tag and tag not in tags:
+        tags.append(tag)
+
+
+def _selectTagsFromItems(tag_items: Iterable[Dict]) -> List[str]:
+    tags: List[str] = []
+    for tag in tag_items:
+        _appendUnique(tags, tag["tag"])
+
+        translation = tag.get("translation") or {}
+        for translated_tag in translation.values():
+            _appendUnique(tags, translated_tag)
+
+    return tags
+
+
+def _selectTagsFromAjax(response: Response) -> List[str]:
+    body = response.json()["body"]
+    return _selectTagsFromItems(body["tags"]["tags"])
+
+
+def _selectTagsFromHtml(response: Response, illust_id: str) -> List[str]:
+    preload_element = BeautifulSoup(
+        response.text,
+        "html.parser",
+    ).find(id="meta-preload-data")
+    printError(preload_element is None, "bad response in selectTag")
+
+    preload = preload_element.get("content")
+    printError(preload is None, "missing preload content in selectTag")
+
+    content = json.loads(preload)
+    tag_items = content["illust"][illust_id]["tags"]["tags"]
+    return _selectTagsFromItems(tag_items)
 
 
 def selectTag(response: Response) -> List[str]:
@@ -15,16 +52,13 @@ def selectTag(response: Response) -> List[str]:
     Returns:
         List[str]: tags
     """
-    result = re.search("artworks/(\d+)", response.url)
+    result = re.search(r"(?:artworks|ajax/illust)/(\d+)", response.url)
     printError(result is None, "bad response in selectTag")
     illust_id = result.group(1)
-    content = json.loads(
-        PyQuery(response.text).find(
-            "#meta-preload-data").attr("content"))
-    return [
-        tag["translation"]["en"] if "translation" in tag else tag["tag"]
-        for tag in content["illust"][illust_id]["tags"]["tags"]
-    ]
+    if "ajax/illust" in response.url:
+        return _selectTagsFromAjax(response)
+
+    return _selectTagsFromHtml(response, illust_id)
 
 
 def selectPage(response: Response) -> Set[str]:

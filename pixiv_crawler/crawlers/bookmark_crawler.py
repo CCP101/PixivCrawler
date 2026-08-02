@@ -17,7 +17,7 @@ class BookmarkCrawler():
     download user's public bookmarks
     """
 
-    def __init__(self, n_images=200, capacity=1024):
+    def __init__(self, n_images, capacity=1024):
         self.n_images = n_images
         self.uid = USER_CONFIG["USER_ID"]
         self.url = f"https://www.pixiv.net/ajax/user/{self.uid}/illusts"
@@ -32,9 +32,10 @@ class BookmarkCrawler():
         """
 
         url = self.url + "/bookmark/tags?lang=zh"
+        print(url)
         printInfo("===== requesting bookmark count =====")
 
-        headers = {"COOKIE": USER_CONFIG["COOKIE"]}
+        headers = {"Cookie": USER_CONFIG["COOKIE"]}
         headers.update(NETWORK_CONFIG["HEADER"])
         error_output = OUTPUT_CONFIG["PRINT_ERROR"]
         for i in range(DOWNLOAD_CONFIG["N_TIMES"]):
@@ -45,7 +46,8 @@ class BookmarkCrawler():
                     timeout=4)
 
                 if response.status_code == 200:
-                    n_total = int(response.json()["body"]["public"][0]["cnt"])
+                    # NOTE: 这里是最后一个数字
+                    n_total = int(response.json()["body"]["public"][-1]["cnt"])
                     self.n_images = min(self.n_images, n_total)
                     printInfo(f"select {self.n_images}/{n_total} artworks")
                     printInfo("===== request bookmark count complete =====")
@@ -73,6 +75,7 @@ class BookmarkCrawler():
         # NOTE: default block_size is 48
         ARTWORK_PER = 48
         n_page = (self.n_images - 1) // ARTWORK_PER + 1  # ceil
+        printInfo(f"===== n_page {n_page} / loop range (100,200) =====")
         printInfo(f"===== start collecting {self.uid}'s bookmarks =====")
 
         urls: Set[str] = set()
@@ -83,7 +86,7 @@ class BookmarkCrawler():
         n_thread = DOWNLOAD_CONFIG["N_THREAD"]
         with futures.ThreadPoolExecutor(n_thread) as executor:
             with tqdm(total=len(urls), desc="collecting ids") as pbar:
-                additional_headers = {"COOKIE": USER_CONFIG["COOKIE"]}
+                additional_headers = {"Cookie": USER_CONFIG["COOKIE"]}
                 for image_ids in executor.map(collect, zip(
                         urls, [selectBookmark] * len(urls),
                         [additional_headers] * len(urls))):

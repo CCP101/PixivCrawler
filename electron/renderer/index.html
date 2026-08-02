@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixiv Crawler</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="similar-images-view.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">P</div>
+        <div>
+          <strong>Pixiv Crawler</strong>
+          <span>Windows 工作台</span>
+        </div>
+      </div>
+
+      <nav class="navigation" aria-label="主导航">
+        <button class="nav-item active" data-page="crawler">
+          <span class="nav-icon">01</span>
+          <span>爬虫任务</span>
+        </button>
+        <button class="nav-item" data-page="filter">
+          <span class="nav-icon">02</span>
+          <span>TAG 筛选</span>
+        </button>
+        <button class="nav-item" data-page="collect-tags">
+          <span class="nav-icon">03</span>
+          <span>TAG 补全</span>
+        </button>
+        <button class="nav-item" data-page="tag-stats">
+          <span class="nav-icon">04</span>
+          <span>TAG 统计</span>
+        </button>
+        <button class="nav-item" data-page="similar-images">
+          <span class="nav-icon">05</span>
+          <span>相似图片</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-icon">06</span>
+          <span>应用设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-note">
+        <span class="status-dot"></span>
+        开发模式 · npm start
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">PIXIV CRAWLER</p>
+          <h1 id="page-title">爬虫任务</h1>
+        </div>
+        <div class="capacity-pill">
+          <span>并发槽位</span>
+          <strong id="running-capacity">0 / 3</strong>
+        </div>
+      </header>
+
+      <section class="page active" id="page-crawler">
+        <div class="panel task-creator">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">NEW TASK</p>
+              <h2>新建爬虫任务</h2>
+            </div>
+            <div class="mode-switch" role="group" aria-label="爬虫类型">
+              <button class="mode-button active" data-mode="bookmark">个人收藏</button>
+              <button class="mode-button" data-mode="artist">指定画师</button>
+            </div>
+          </div>
+
+          <form id="crawler-form">
+            <div class="form-grid">
+              <label class="field" id="bookmark-field">
+                <span>最大作品数量</span>
+                <input id="max-images" type="number" min="1" value="20" required>
+                <small>从当前账号的公开收藏中下载</small>
+              </label>
+              <label class="field hidden" id="artist-field">
+                <span>画师 UID</span>
+                <input id="artist-id" inputmode="numeric" placeholder="例如 32548944">
+                <small>下载该画师所有可访问作品</small>
+              </label>
+              <label class="field">
+                <span>流量上限（MB）</span>
+                <input id="crawler-capacity" type="number" min="1" value="200" required>
+                <small>达到上限后停止继续下载</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="crawler-message"></p>
+              <button class="primary-button" type="submit">加入任务队列</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SESSION QUEUE</p>
+            <h2>本次任务队列</h2>
+          </div>
+          <span class="section-caption">最多同时运行 3 个爬虫任务</span>
+        </div>
+        <div class="task-list" id="crawler-task-list"></div>
+      </section>
+
+      <section class="page" id="page-filter">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">TAG FILTER</p>
+              <h2>按 TAG 筛选图片</h2>
+            </div>
+            <span class="light-pill">不占用爬虫槽位</span>
+          </div>
+
+          <form id="filter-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>TAG</span>
+                <input id="filter-tag" placeholder="例如 猫 或 早瀬ユウカ" required>
+              </label>
+              <label class="field">
+                <span>匹配方式</span>
+                <select id="filter-match">
+                  <option value="exact">精确匹配</option>
+                  <option value="partial">模糊匹配</option>
+                </select>
+              </label>
+              <label class="field wide">
+                <span>源图片目录</span>
+                <div class="path-control">
+                  <input id="filter-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="filter-source">选择目录</button>
+                </div>
+              </label>
+              <label class="field wide">
+                <span>输出目录</span>
+                <div class="path-control">
+                  <input id="filter-output" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="filter-output">选择目录</button>
+                </div>
+              </label>
+            </div>
+            <label class="check-field">
+              <input id="filter-dry-run" type="checkbox">
+              <span>仅预览，不移动图片</span>
+            </label>
+            <div class="form-actions">
+              <p class="form-message" id="filter-message"></p>
+              <button class="primary-button" type="submit">开始筛选</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">FILTER TASKS</p>
+            <h2>TAG 筛选任务</h2>
+          </div>
+        </div>
+        <div class="task-list" id="filter-task-list"></div>
+      </section>
+
+      <section class="page" id="page-collect-tags">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">LOCAL TAG COLLECTION</p>
+              <h2>为本地图片补充 TAG 索引</h2>
+            </div>
+            <span class="light-pill">写入中央 TAG 元数据库</span>
+          </div>
+
+          <form id="collect-tags-form">
+            <div class="form-grid">
+              <label class="field wide">
+                <span>图片目录</span>
+                <div class="path-control">
+                  <input id="collect-tags-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="collect-tags-source">选择目录</button>
+                </div>
+                <small>识别类似 144431180_p0.png 的文件名，自动限速、分批保存并支持续跑</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="collect-tags-message"></p>
+              <button class="primary-button" type="submit">开始补全 TAG</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TAG COLLECTION TASKS</p>
+            <h2>TAG 补全任务</h2>
+          </div>
+          <span class="section-caption">运行期间独占网络任务槽位</span>
+        </div>
+        <div class="task-list" id="collect-tags-task-list"></div>
+      </section>
+
+      <section class="page" id="page-tag-stats">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">TAG STATISTICS</p>
+              <h2>统计本地 TAG 图片数量</h2>
+            </div>
+            <span class="light-pill">按作品 ID 读取中央元数据</span>
+          </div>
+
+          <form id="tag-stats-form">
+            <div class="form-grid">
+              <label class="field wide">
+                <span>图片目录</span>
+                <div class="path-control">
+                  <input id="tag-stats-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="tag-stats-source">选择目录</button>
+                </div>
+                <small>按每个 TAG 对应的实际图片数量降序排列，同一作品的多页图片分别计数</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="tag-stats-message" role="status" aria-live="polite"></p>
+              <button class="primary-button" id="tag-stats-submit" type="submit">读取并统计</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TAG RANKING</p>
+            <h2>TAG 图片数量排行</h2>
+          </div>
+          <span class="section-caption" id="tag-stats-summary">尚未读取统计</span>
+        </div>
+        <div id="tag-stats-results" class="tag-stats-results">
+          <div class="empty-state">选择图片目录后按作品 ID 读取 TAG。</div>
+        </div>
+      </section>
+
+      <section class="page" id="page-similar-images">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">SIMILAR IMAGE CHECK</p>
+              <h2>查找相似图片</h2>
+            </div>
+            <span class="light-pill">结果可整理</span>
+          </div>
+
+          <form id="similar-images-form">
+            <div class="form-grid">
+              <label class="field wide">
+                <span>图片目录</span>
+                <div class="path-control">
+                  <input id="similar-images-source" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="similar-images-source">选择目录</button>
+                </div>
+              </label>
+              <label class="field">
+                <span>相似阈值</span>
+                <input id="similar-images-threshold" type="number" min="0" max="64" value="6" required>
+              </label>
+            </div>
+            <label class="check-field">
+              <input id="similar-images-recursive" type="checkbox" checked>
+              <span>包含子目录</span>
+            </label>
+            <div class="task-progress similar-scan-progress hidden" id="similar-images-progress">
+              <div class="task-progress-label">
+                <span id="similar-images-progress-label">等待扫描</span>
+              </div>
+              <div class="task-progress-track" id="similar-images-progress-track"
+                   role="progressbar" aria-label="相似图片扫描进度">
+                <span class="task-progress-bar" id="similar-images-progress-bar"
+                      style="--progress: 0%"></span>
+              </div>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="similar-images-message" role="status" aria-live="polite"></p>
+              <button class="primary-button" id="similar-images-submit" type="submit">开始扫描</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SIMILAR GROUPS</p>
+            <h2>疑似重复分组</h2>
+          </div>
+          <span class="section-caption" id="similar-images-summary">尚未扫描图片</span>
+        </div>
+        <div id="similar-images-results" class="similar-images-results">
+          <div class="empty-state">选择图片目录后扫描相似图片。</div>
+        </div>
+      </section>
+
+      <section class="page" id="page-settings">
+        <div class="panel settings-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">APPLICATION SETTINGS</p>
+              <h2>应用设置</h2>
+            </div>
+            <span class="light-pill" id="cookie-state">尚未保存 Cookie</span>
+          </div>
+
+          <form id="settings-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>Pixiv 用户 UID</span>
+                <input id="setting-user-id" required>
+              </label>
+              <label class="field">
+                <span>代理</span>
+                <input id="setting-proxy" placeholder="127.0.0.1:1080">
+              </label>
+              <label class="field wide">
+                <span>Pixiv Cookie</span>
+                <input id="setting-cookie" type="password"
+                       placeholder="输入新 Cookie；留空则保留已保存值">
+                <small>使用 Windows 系统加密后保存，不写入 config.py</small>
+              </label>
+              <label class="field wide">
+                <span>图片保存目录</span>
+                <div class="path-control">
+                  <input id="setting-store-path" required>
+                  <button type="button" class="secondary-button browse-button"
+                          data-target="setting-store-path">选择目录</button>
+                </div>
+              </label>
+              <label class="field wide">
+                <span>Python 命令或可执行文件路径</span>
+                <input id="setting-python" required>
+                <small>开发版默认使用 python</small>
+              </label>
+              <label class="field wide">
+                <span>TAG 元数据库</span>
+                <input id="setting-metadata-db" required>
+                <small>所有图片目录共用；移动图片后仍可按作品 ID 找回 TAG</small>
+              </label>
+            </div>
+            <div class="form-actions">
+              <p class="form-message" id="settings-message"></p>
+              <button class="primary-button" type="submit">保存设置</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="image-preview-dialog" id="image-preview-dialog"
+          aria-labelledby="image-preview-title">
+    <div class="image-preview-shell">
+      <header class="image-preview-header">
+        <div>
+          <strong id="image-preview-title">图片预览</strong>
+          <span id="image-preview-meta"></span>
+        </div>
+        <button class="image-preview-close" id="image-preview-close"
+                type="button" aria-label="关闭预览" title="关闭预览">&times;</button>
+      </header>
+      <div class="image-preview-stage">
+        <img id="image-preview-image" alt="">
+      </div>
+      <footer class="image-preview-footer">
+        <code id="image-preview-path"></code>
+      </footer>
+    </div>
+  </dialog>
+
+  <div class="image-context-menu" id="image-context-menu" role="menu"
+       aria-label="图片文件操作" hidden>
+    <button type="button" role="menuitem" data-file-action="preview">预览</button>
+    <button type="button" role="menuitem" data-file-action="open">使用默认应用打开</button>
+    <button type="button" role="menuitem" data-file-action="reveal">在资源管理器中显示</button>
+    <button type="button" role="menuitem" data-file-action="copy-path">复制文件路径</button>
+    <div class="image-context-menu-separator" role="separator"></div>
+    <button class="destructive" type="button" role="menuitem"
+            data-file-action="trash">移到回收站</button>
+  </div>
+</body>
+</html>

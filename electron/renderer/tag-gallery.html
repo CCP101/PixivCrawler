@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TAG 图片</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="tag-gallery.css">
+  <script src="tag-gallery.js" defer></script>
+</head>
+<body class="tag-gallery-body">
+  <header class="tag-gallery-header">
+    <div>
+      <p>TAG 图片分组</p>
+      <h1 id="gallery-title">正在读取…</h1>
+    </div>
+    <span id="gallery-summary" role="status" aria-live="polite">正在准备图片</span>
+  </header>
+  <main class="tag-gallery-main">
+    <div class="similar-image-grid" id="gallery-grid"></div>
+    <div class="empty-state" id="gallery-empty" hidden>
+      该 TAG 当前没有匹配的本地图片。
+    </div>
+  </main>
+
+  <dialog class="image-preview-dialog" id="image-preview-dialog"
+          aria-labelledby="image-preview-title">
+    <div class="image-preview-shell">
+      <header class="image-preview-header">
+        <div>
+          <strong id="image-preview-title">图片预览</strong>
+          <span id="image-preview-meta"></span>
+        </div>
+        <button class="image-preview-close" id="image-preview-close"
+                type="button" aria-label="关闭预览" title="关闭预览">&times;</button>
+      </header>
+      <div class="image-preview-stage">
+        <img id="image-preview-image" alt="">
+      </div>
+      <footer class="image-preview-footer">
+        <code id="image-preview-path"></code>
+      </footer>
+    </div>
+  </dialog>
+
+  <div class="image-context-menu" id="image-context-menu" role="menu"
+       aria-label="图片文件操作" hidden>
+    <button type="button" role="menuitem" data-file-action="preview">预览</button>
+    <button type="button" role="menuitem" data-file-action="open">使用默认应用打开</button>
+    <button type="button" role="menuitem" data-file-action="reveal">在资源管理器中显示</button>
+    <button type="button" role="menuitem" data-file-action="copy-path">复制文件路径</button>
+  </div>
+</body>
+</html>

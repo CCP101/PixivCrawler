@@ -15,7 +15,7 @@ def collect(args: Tuple[str, Callable, Optional[Dict]]) \
         args: url, selector, additional_headers
     """
     url, selector, additional_headers = args
-    headers = NETWORK_CONFIG["HEADER"]
+    headers = NETWORK_CONFIG["HEADER"].copy()
     if additional_headers is not None:
         headers.update(additional_headers)
 
@@ -37,6 +37,10 @@ def collect(args: Tuple[str, Callable, Optional[Dict]]) \
                 if verbose_output:
                     printInfo(f"{url} complete")
                 return id_group
+
+            printWarn(error_output,
+                      f"collect {url} returned status {response.status_code}")
+            time.sleep(DOWNLOAD_CONFIG["FAIL_DELAY"])
 
         except Exception as e:
             printWarn(error_output, e)

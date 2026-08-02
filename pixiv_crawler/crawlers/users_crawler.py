@@ -24,7 +24,7 @@ class UserCrawler():
         additional_headers = {
             "Referer": f"https://www.pixiv.net/users/{self.artist_id}/illustrations",
             "x-user-id": USER_CONFIG["USER_ID"],
-            "COOKIE": USER_CONFIG["COOKIE"]
+            "Cookie": USER_CONFIG["COOKIE"]
         }
         image_ids = collect(
             (url, selectUser, additional_headers))

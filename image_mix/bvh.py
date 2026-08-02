@@ -66,7 +66,9 @@ class BVHNode():
 
 class BVH():
     def __init__(self, MAX_TIMES: int):
-        random.seed(0)
+        # Deterministic tree construction is intentional and does not create
+        # security-sensitive values. Keep its state isolated from callers.
+        self._random = random.Random(0)  # NOSONAR
         self.root: Optional[BVHNode] = None
         self.nodes: List[BVHNode] = []
         self.MAX_TIMES = MAX_TIMES
@@ -98,7 +100,7 @@ class BVH():
                 current.child[0].box, current.child[1].box)
             return
 
-        axis = random.randint(0, 2)
+        axis = self._random.randint(0, 2)  # NOSONAR: deterministic partition.
         points.sort(key=lambda x: x.pos[axis])
         mid = n_box // 2
         self.build(current, points[0:mid])
@@ -159,10 +161,14 @@ class BVH():
 
 if __name__ == "__main__":
     # debug
+    debug_random = random.Random(0)  # NOSONAR: deterministic debug data.
+
     def genPoint():
-        return Point(random.random(),
-                     random.random(),
-                     random.random())
+        return Point(
+            debug_random.random(),  # NOSONAR: deterministic debug data.
+            debug_random.random(),  # NOSONAR: deterministic debug data.
+            debug_random.random(),  # NOSONAR: deterministic debug data.
+        )
 
     bvh_tree = BVH(MAX_TIMES=1)
     points = [genPoint() for _ in range(100)]
