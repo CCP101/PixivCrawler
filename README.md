@@ -1,279 +1,295 @@
 # Pixiv Crawler Desktop Edition
 
-> 本仓库是 [CWHer/PixivCrawler](https://github.com/CWHer/PixivCrawler) 的桌面版衍生项目，
-> 基于上游提交 `cd80acc` 继续开发。`desktop` 分支不会自动合并上游后续改动；
-> 与上游同步时会按需审查并手工整合，以保护本项目的 Electron GUI 与本地工作流兼容性。
-
-![](https://img.shields.io/badge/python-3.9.6-green) ![](https://img.shields.io/badge/latest%20update-2022%2F11%2F7-green)
-
-一个使用`Python`实现的`Pixiv`爬虫
-
-## Main Features
-
-运行时输出参考下图（2x faster）
-
-![](/assets/run.gif)
-
-**支持功能**
-
-- 每日/月/年的不同排行榜
-
-- 个人收藏
-
-- 特定画师的作品
-
-- 特定关键词的作品（支持高级关键词搜索，例如`(Lucy OR 边缘行者) AND (5000users OR 10000users)`）
-
-- 马赛克拼图（`image_mix`）
-
-  ![](./assets/mixture.png)
-
-**设计思路**
-
-- Notations
-
-  - `artwork_id`: "93172108"
-
-  - `artwork_url`: https://www.pixiv.net/artworks/93172108
-
-    每个`artwork`可能包含多张图片
-
-  - `image_url`: "https://i.pximg.net/img-original/img/2021/10/02/18/47/29/93172108_p1.jpg"
-
-- 采用流水线设计
-
-  不同阶段分别收集`artwork url`, `image url`，并传入下一阶段使用
-
-- 模块化程度高，耦合度低
-
-  例如已有`image url`（e.g., 配合[Pxer](https://github.com/FoXZilla/Pxer)使用），则可以考虑直接传入`downloader`下载
-
-```mermaid
-graph LR;
-	F[start]-->A;
-	A<==run parallelly==>A;
-	A[crawler]--send artwork_url-->B[collector];
-	B<==run parallelly==>B;
-	B--send image url-->D[downloader];
-	D==run parallelly==>D;
-	D-->E[end];
-```
-
-
-
-## 目录结构
-
-- `./image_mix`：马赛克拼图
-
-- `./pixiv_crawler`：`Pixiv`爬虫
-
-- `./templates`
-
-    `Pixiv`网站部分`json`, `html`的样例
-    
-    说明见`./pixiv_crawler/collector/selectors.py`
-    
-    
-
-
-## 如何使用
-
-:warning: <u>此处仅含爬虫的使用教程</u>，马赛克拼图使用教程见`./image_mix/README.md`
-
-### 1. 安装Python及其依赖库
-
-- `Python 3.11`（项目验证环境：Conda `pixiv_py311`）
-
-  ```powershell
-  conda activate pixiv_py311
-  python -m pip install --upgrade -r requirements.txt
-  ```
-
-### 2. 修改配置文件
-
-配置文件为`./pixiv_crawler/config.py`，含:warning:项必须修改
-
-- `MODE_CONFIG`部分
-
-  <u>该设置仅适用于抓取排行榜图片</u>
-
-  - `START_DATE`: 排行榜开始日期 :warning:
-  - `RANGE`: 日期范围 :warning:
-  - `MODE`: 哪个类型的排行榜（参考文件中`RANKING_MODES`） :warning:
-  - `CONTENT_MODE`: 下载插画、漫画或是全部类型的作品（参考文件中`CONTENT_MODES`） :warning:
-  - `N_ARTWORK`: 排行榜前`k`幅作品 :warning:
-
-- `OUTPUT_CONFIG`部分
-
-  该设置用于控制输出信息程度，可用于调试
-
-  - `VERBOSE`: 输出最多的信息（不建议开启）
-  - `PRINT_ERROR`: 输出遇到异常的类型（可用于调试，偶尔`TimeOut`属于正常情况）
-
-- `NETWORK_CONFIG`部分
-
-  - `PROXY`: 代理设置（`Clash`无需修改，`SSR`需要修改端口号） :warning:
-  - `HEADER`: 基础请求头，目前仅含浏览器头
-
-- `USER_CONFIG`部分
-
-  - `USER_ID`: 修改成自己的`uid`，参考个人资料页面的网址`https://www.pixiv.net/users/{UID}` :warning:
-
-  - `COOKIE`: 通过仓库根目录的 `.env` 文件提供，不要写入 `config.py` 或提交到 Git :warning::warning::warning:
-
-    1. 打开浏览器的`DevTools`（一般为F12），切换到`Network`栏
-
-    2. 访问排行榜并刷新页面，在`DevTools`中找到`ranking.php`
-
-       ![](./assets/cookie.png)
-
-       将 `cookie:` 后面所有的字符（最大的红框所示）复制到本地 `.env`：
-
-       ```dotenv
-       PIXIV_COOKIE=你的 Pixiv Cookie
-       ```
-
-       可先复制 `.env.example`；`.env` 已被 Git 忽略。Electron GUI 仍通过
-       Windows `safeStorage` 注入 Cookie，不依赖该文件。
-
-- `DOWNLOAD_CONFIG`部分
-
-  - `STORE_PATH`: 图片保存位置
-  - `N_TIMES`: 下载失败后的重复请求次数
-  - `WITH_TAG`: 是否需要抓取标签；开启后写入中央 TAG 元数据库并同步兼容的`tags.json`
-  - `FAIL_DELAY`: 下载失败后延时（秒）
-  - `N_THREAD`: 并行下载的线程数量（根据CPU核数调整） :warning:
-  - `THREAD_DELAY`: 每个线程启动的延时（秒）
-
-### 3. 修改主程序
-
-参考`./pixiv_crawler/main.py`中注释代码
-
-`capacity`参数用于限制下载流量
-
-- 下载排行榜作品
-
-  正确配置`MODE_CONFIG`，修改主程序
-
-  ```python
-  app = RankingCrawler(capacity=200)
-  app.run()
-  ```
-
-- 下载个人公开收藏作品
-
-  正确配置`USER_CONFIG`，修改主程序
-
-  `n_images`参数用于限制最大下载数量
-
-  ```python
-  app = BookmarkCrawler(n_images=20, capacity=200)
-  app.run()
-  ```
-
-- 下载某位画师的作品
-
-  `artist_id`参数为画师的`uid`
-
-  ```python
-  app = UserCrawler(artist_id="32548944", capacity=200)
-  app.run()
-  ```
-
-- 下载某个关键词的作品
-
-  **注**：按照热门度排序需要`premium`账户
-
-  正确配置`USER_CONFIG`，修改主程序
-
-  `keyword`参数为关键词
-
-  `n_images`参数用于限制最大下载数量
-
-  ```python
-  app = KeywordCrawler(keyword="(Lucy OR 边缘行者) AND (5000users OR 10000users)",
-                       order=False, mode=["safe", "r18", "all"][-1], n_images=20, capacity=200)
-  app.run()
-  ```
-
-### 4. 运行
-
-`python main.py`
-
-### 5. 按TAG筛选图片
-
-下载完成后，可以用中央 TAG 元数据库或兼容的`tags.json`快速移动某个TAG对应的图片：
-
-```bash
-python pixiv_crawler/cli.py filter-tag 猫 --source-dir images --output-dir selected/cat
-```
-
-GUI 默认使用应用设置中的中央 SQLite 元数据库，并按文件名中的作品 ID 关联 TAG；
-因此图片移动到其他目录后不需要重新抓取。CLI 仍兼容`<source-dir>/tags.json`，
-需要模糊匹配时加`--partial`，只预览不移动时加`--dry-run`。
-
-### 6. 为本地图片补充TAG索引
-
-如果图片已经在本地，但缺少`tags.json`，可以根据文件名批量补充TAG索引。
-文件名需要符合Pixiv下载格式，例如`144431180_p0.png`、`144431180_p1.jpg`。
+面向 Windows 的 Pixiv 图片管理与下载桌面工具。项目使用 Electron 提供图形界面，
+通过 Python 执行下载、TAG 补全、TAG 筛选和相似图片分析。
+
+本仓库是 [CWHer/PixivCrawler](https://github.com/CWHer/PixivCrawler) 的衍生版本，
+基于上游提交 `cd80acc` 继续开发。当前默认分支为 `main`；上游更新不会自动合并，
+而是经过兼容性审查后按需手工整合。
+
+## 项目状态
+
+- 当前提供源码运行版，尚未提供安装程序、便携包或打包后的可执行文件。
+- 桌面 GUI 主要面向 Windows 10/11；Cookie 加密和文件操作使用 Electron 的 Windows 系统能力。
+- GUI 当前提供个人收藏下载和指定画师下载，不提供排行榜或关键词搜索入口。
+- Python 模块中保留的其他爬虫类不属于当前 GUI 的主要验证范围。
+
+## GUI 功能
+
+### 爬虫任务
+
+- 下载当前 Pixiv 账号的公开收藏，可设置最大作品数量。
+- 下载指定画师的所有可访问作品。
+- 为每个任务设置流量上限；达到上限后停止继续下载。
+- 最多同时运行 3 个普通爬虫任务，其余任务自动排队。
+- 显示任务状态、进度和最多 2,000 行会话日志。
+- 支持取消排队任务、停止运行任务，以及移除已经结束的任务记录。
+
+### TAG 筛选
+
+- 根据中央 SQLite TAG 元数据库或图片目录内的兼容 `tags.json` 筛选图片。
+- 支持 TAG 精确匹配和模糊匹配。
+- 默认将匹配图片移动到输出目录；勾选“仅预览，不移动图片”后只显示结果。
+- TAG 筛选是本地文件任务，不占用爬虫任务槽位。
+
+### TAG 补全
+
+- 从 `作品ID_p页码.扩展名` 格式的文件名识别 Pixiv 作品，例如
+  `144431180_p0.png`。
+- 请求 Pixiv TAG 信息并写入所有图片目录共用的中央 SQLite 元数据库。
+- 同步维护图片目录内的 `tags.json`，兼容旧版本工作流。
+- 已存在于中央元数据库的作品会直接复用，不重复请求 Pixiv。
+- 默认使用 2 个工作线程，但全局限制为每 1.5 秒启动一个请求。
+- 每处理 100 个作品保存一次检查点并暂停 30 秒，可在中断后重新运行续接。
+- 连续遇到 3 次 HTTP 429，或收到 401/403 时停止任务，避免继续触发限流或认证错误。
+- TAG 补全运行期间独占全部 3 个网络任务槽位，普通下载任务会继续排队。
+
+### TAG 统计与图片浏览
+
+- 按所选目录内实际存在的图片页统计 TAG 数量，并按数量降序显示。
+- 同一作品的多页图片分别计数，同时显示对应作品数量。
+- 点击 TAG 可在独立窗口中浏览该 TAG 对应的全部本地图片。
+- 旧目录中的 `tags.json` 会按需导入中央元数据库，已有 TAG 只合并、不静默删除。
+- 图片移动到其他目录后，只要文件名仍保留作品 ID，仍可从中央元数据库找回 TAG。
+
+### 相似图片
+
+- 使用 64 位感知哈希扫描 JPG、JPEG、PNG、WebP、BMP 和 GIF。
+- 相似阈值范围为 `0–64`，默认值为 `6`；数值越大，匹配范围越宽。
+- 默认递归扫描子目录，也可关闭递归。
+- 自动忽略同一 Pixiv 作品中页码不同的图片，减少正常多页作品的误报。
+- 首次扫描在图片目录生成 `.pixivcrawler-image-fingerprints.sqlite3` 指纹缓存；
+  后续只重新计算新增或发生变化的文件。
+- 支持图片预览、使用默认应用打开、在资源管理器中定位、复制路径，以及确认后移入回收站。
+- 删除指纹缓存文件可强制重新计算全部图片。
+
+### 应用设置
+
+- Pixiv 用户 UID。
+- 可选代理，例如 `127.0.0.1:1080`；非本机代理请填写完整的
+  `http://主机:端口` 地址。
+- Pixiv Cookie。
+- 图片保存目录。
+- Python 命令或解释器绝对路径。
+- 中央 TAG 元数据库路径。
+
+设置会保存在 Electron 的用户数据目录。Cookie 使用 Electron `safeStorage`
+调用 Windows 系统加密后保存，不会写入 `pixiv_crawler/config.py`；再次保存设置时，
+Cookie 输入框留空会保留已经加密保存的值。
+
+## 安装要求
+
+### 必需环境
+
+| 组件 | 要求 | 当前验证版本 |
+| --- | --- | --- |
+| 操作系统 | Windows 10/11 64 位 | Windows |
+| Conda | Miniconda 或 Anaconda | Conda 24.11.3 |
+| Python | Python 3.11，推荐环境名 `pixiv_py311` | Python 3.11.13 |
+| Node.js | 用于安装依赖和启动 Electron | Node.js 22.14.0 |
+| npm | 随 Node.js 安装 | npm 10.9.2 |
+| Electron | 由项目依赖自动安装 | Electron 42.3.3 |
+
+还需要：
+
+- 能够访问 Pixiv；如网络环境需要代理，请先准备可用的 HTTP 代理。
+- 执行下载或 TAG 补全时需要有效的 Pixiv Cookie 和用户 UID。
+- Python 依赖包括 Beautiful Soup、NumPy、Pillow、python-dotenv、Requests 和 tqdm，
+  具体固定版本以 [`requirements.txt`](./requirements.txt) 为准。
+
+## 首次安装
+
+### 1. 获取代码
 
 ```powershell
-$env:PIXIV_COOKIE = "你的 Pixiv Cookie"
-python pixiv_crawler/cli.py collect-tags --source-dir images --user-id 你的Pixiv用户UID
+git clone https://github.com/CCP101/PixivCrawler.git
+Set-Location PixivCrawler
 ```
 
-默认将 TAG 保存到中央 SQLite 元数据库，并同步维护`<source-dir>/tags.json`作为兼容备份。
-Windows CLI 默认数据库位于`%LOCALAPPDATA%\PixivCrawler\pixiv-metadata.sqlite3`；
-GUI 可在“应用设置”中修改数据库路径。如需显式指定：
+### 2. 创建 Conda 环境
+
+应用会优先自动查找名为 `pixiv_py311` 的 Conda 环境，因此推荐使用这个名称：
 
 ```powershell
-python pixiv_crawler/cli.py collect-tags --source-dir images --tags-json images/tags.json --metadata-db D:\PixivData\pixiv-metadata.sqlite3 --user-id 你的Pixiv用户UID --proxy 127.0.0.1:1080
+conda create -n pixiv_py311 python=3.11 -y
+conda activate pixiv_py311
+python -m pip install -r requirements.txt
 ```
 
-首次使用某个旧目录时，会自动把目录内`tags.json`合并导入中央库；同一作品在其他目录
-再次出现时会直接复用中央库，不重复访问 Pixiv。数据库合并使用事务，兼容 JSON 使用
-原子写入，已有 TAG 只合并、不静默删除。
-为降低大量补全时的请求突发，补TAG默认最多使用2个线程，全局每1.5秒启动一个请求；
-每100个作品保存一次检查点并暂停30秒。遇到临时错误会指数退避，连续收到3次`429`
-或遇到`401/403`时会停止任务。再次运行即可从中央数据库中的检查点继续补全。
-
-### 7. Electron Windows GUI（开发版）
-
-仓库内提供了一个简单的 Electron GUI，支持：
-
-- 下载当前账号的公开收藏
-- 下载指定画师的作品
-- 按 TAG 精确或模糊筛选已下载图片
-- 查找并预览相似图片，不会自动移动或删除文件
-- 最多同时运行 3 个普通爬虫任务；TAG补全会独占网络任务槽位，其余任务自动排队
-- 独立查看、停止或移除每个任务
-
-GUI 需要本机已安装 Node.js、Conda `pixiv_py311` 环境和本项目的 Python 依赖。首次运行：
+如果环境已经存在，只需重新对齐依赖：
 
 ```powershell
-npm install
+conda activate pixiv_py311
+python -m pip install --upgrade -r requirements.txt
+python -m pip check
+```
+
+### 3. 安装 Electron 依赖
+
+仓库包含 `package-lock.json`，首次安装推荐使用可复现的 `npm ci`：
+
+```powershell
+npm ci
+```
+
+### 4. 启动 GUI
+
+```powershell
 npm start
 ```
 
-启动时会优先自动查找 Conda `pixiv_py311` 的解释器，并把旧的 `python`/`py`
-默认设置迁移为该环境的绝对路径；找不到环境时才回退到系统 PATH 中的 `python`。
-设置页仍可填写其他 Python 可执行文件路径进行手工覆盖。
+启动时应用按以下顺序选择 Python：
 
-首次使用时，在“应用设置”中填写 Pixiv 用户 UID、Cookie、代理、图片保存目录和
-TAG 元数据库路径。Cookie 使用 Electron `safeStorage` 调用 Windows 系统加密后保存，
-不会写回 `pixiv_crawler/config.py`。
+1. 当前已经激活的 `pixiv_py311`。
+2. 从 Conda 安装目录、`CONDA_EXE`、`PATH` 和常见用户目录查找
+   `pixiv_py311`。
+3. 调用 `conda run -n pixiv_py311` 查询解释器路径。
+4. 找不到该环境时回退到系统 `PATH` 中的 `python`。
 
-应用仅保存设置。任务记录与日志只保留在本次运行中，关闭应用时会终止仍在运行的 Python 子进程。
+也可以在“应用设置”中填写其他 Python 3.11 解释器的绝对路径进行覆盖。
 
-相似图片首次扫描会在所选目录生成`.pixivcrawler-image-fingerprints.sqlite3`指纹缓存。后续扫描会复用大小、修改时间和算法版本均未变化的图片记录，只重新读取新增或已修改图片；删除该缓存文件即可强制重建全部指纹。
-大目录扫描会限制进度刷新频率，并分批展示相似图片结果，避免缓存全命中时大量消息和缩略图同时阻塞界面。
-重新选择目录时，GUI 默认从当前目录的父目录打开系统选择器，避免 Windows 在弹窗显示前再次枚举大型图片目录。
+## 首次配置
 
-### 8. 注意事项 :warning:
+启动后先打开“应用设置”，填写：
 
-- `COOKIE`过期时间较长，一般几天内可重复使用
+1. **Pixiv 用户 UID**：登录账号的数字 UID。
+2. **代理**：可选；本机代理可写成 `127.0.0.1:1080`。
+3. **Pixiv Cookie**：从浏览器开发者工具中复制已登录 Pixiv 请求的完整
+   `Cookie` 请求头值。
+4. **图片保存目录**：收藏和画师下载任务的输出位置。
+5. **Python 命令或路径**：通常保持自动识别结果即可。
+6. **TAG 元数据库**：建议保留默认路径，或选择一个长期不会移动的 SQLite 文件。
 
-## 开源许可与原项目归属
+保存设置时 UID、Cookie、图片目录、Python 和元数据库路径不能为空。
+如果 Windows 系统加密不可用，应用会拒绝明文保存 Cookie。
+
+## 使用说明
+
+### 下载收藏或画师作品
+
+1. 完成应用设置。
+2. 进入“爬虫任务”。
+3. 选择“个人收藏”或“指定画师”。
+4. 设置最大作品数量或画师 UID，并填写流量上限。
+5. 点击“加入任务队列”。
+
+任务记录和日志只在本次应用运行期间保存。关闭应用时，排队任务会被取消，
+仍在运行的 Python 进程会被终止。
+
+### 按 TAG 移动图片
+
+1. 进入“TAG 筛选”。
+2. 输入 TAG，选择精确或模糊匹配。
+3. 选择源图片目录和输出目录。
+4. 首次操作建议勾选“仅预览，不移动图片”。
+5. 确认结果后取消预览选项，再执行实际移动。
+
+如果中央元数据库中没有对应记录，GUI 会尝试读取源目录下的 `tags.json`。
+
+### 为旧图片目录补全 TAG
+
+1. 确认文件名包含 Pixiv 作品 ID 和页码。
+2. 进入“TAG 补全”并选择图片目录。
+3. 启动任务并等待检查点保存。
+4. 任务因限流、认证失败或手工停止而中断时，更新 Cookie 或等待后重新运行即可。
+
+不要同时启动外部脚本进行大量 Pixiv 请求；TAG 补全已经内置限速、批处理和重试策略。
+
+### 查看 TAG 排行或相似图片
+
+- “TAG 统计”只统计所选目录顶层符合 Pixiv 命名规则的图片。
+- “相似图片”默认递归扫描，并支持普通图片文件名。
+- 相似图片页面的“移到回收站”会先显示确认对话框；其余扫描和预览操作不会自动删除文件。
+
+## 数据文件与隐私
+
+| 数据 | 默认位置或行为 |
+| --- | --- |
+| GUI 设置 | Electron 用户数据目录中的 `settings.json` |
+| GUI Cookie | `settings.json` 内的 Windows 系统加密数据 |
+| 中央 TAG 元数据库 | Electron 用户数据目录中的 `pixiv-metadata.sqlite3`，可在设置中修改 |
+| 兼容 TAG 文件 | 图片目录内的 `tags.json` |
+| 相似图片缓存 | 扫描目录内的 `.pixivcrawler-image-fingerprints.sqlite3` |
+| 下载图片 | “应用设置”指定的图片保存目录 |
+| 任务和日志 | 仅保存在当前运行会话 |
+
+仓库根目录的 `.env` 仅供直接运行 Python CLI 时使用，并已被 Git 忽略：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+```dotenv
+PIXIV_COOKIE=你的完整 Pixiv Cookie
+```
+
+不要把 Cookie 写入源码、命令行历史、截图、Issue 或 Git 提交。Cookie 失效后应及时更新；
+如果怀疑泄漏，应先在 Pixiv 端撤销会话，再清理本地或远端历史。
+
+## CLI 辅助入口
+
+GUI 通过以下 CLI 执行后台任务：
+
+```powershell
+conda run -n pixiv_py311 python pixiv_crawler/cli.py --help
+```
+
+当前 CLI 子命令为：
+
+- `bookmark`：下载当前账号的公开收藏。
+- `artist`：下载指定画师作品。
+- `filter-tag`：按 TAG 预览或移动图片。
+- `collect-tags`：为本地图片补充 TAG。
+- `similar-images`：扫描相似图片并输出 JSON。
+
+直接调用需要认证的子命令时，通过环境变量传入 Cookie：
+
+```powershell
+$env:PIXIV_COOKIE = "你的完整 Pixiv Cookie"
+conda run -n pixiv_py311 python pixiv_crawler/cli.py bookmark --help
+```
+
+## 常见问题
+
+### GUI 使用了系统 Python，而不是 Conda 环境
+
+确认环境名为 `pixiv_py311`：
+
+```powershell
+conda env list
+conda run -n pixiv_py311 python -c "import sys; print(sys.executable)"
+```
+
+也可以把输出的解释器绝对路径填入“应用设置”。
+
+### TAG 补全出现 401 或 403
+
+Cookie 已失效或无权访问目标内容。更新 GUI 中保存的 Cookie 后重新运行。
+
+### TAG 补全连续出现 429
+
+任务会在连续 3 次 429 后自动停止。等待 Pixiv 限流恢复后重新运行，已有检查点会被复用。
+
+### TAG 筛选提示找不到元数据
+
+先运行“TAG 补全”，或者确认源目录存在有效的 `tags.json`，并检查“应用设置”中的
+中央 TAG 元数据库路径。
+
+### 相似图片扫描没有复用缓存
+
+文件大小、修改时间或指纹算法版本发生变化时会重新计算。缓存不可用时仍可扫描，
+但下次运行无法复用结果。
+
+## 开发与验证
+
+```powershell
+npm test
+conda run -n pixiv_py311 python -m unittest discover -s tests -v
+conda run -n pixiv_py311 python -m compileall -q pixiv_crawler image_mix tests
+conda run -n pixiv_py311 python -m pip check
+```
+
+## 上游与许可证
 
 本项目基于原作者 CWHer 的 [PixivCrawler](https://github.com/CWHer/PixivCrawler) 修改，
 依照 [GNU General Public License v3.0](./LICENSE) 发布。原项目及其贡献者的著作权归各自权利人所有。
